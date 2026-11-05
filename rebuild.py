@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Rebuild dorker.py from base64 part files, then exec optional."""
 import base64, pathlib, sys
 here = pathlib.Path(__file__).resolve().parent
 parts = sorted(here.glob("part_*.b64"))
