@@ -1,0 +1,9 @@
+# SPECTERSCAN — daily residential proxy
+# When your proxy changes, edit proxies.txt (copy this file) with TODAY's endpoint only.
+# Formats accepted:
+#   http://user:pass@host:port
+#   host:port:user:pass
+#   host:port
+#
+# Example:
+# http://user:pass@gate.your-provider.com:10000
