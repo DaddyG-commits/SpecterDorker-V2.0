@@ -1,5 +1,5 @@
-#!/usr/bin/env python3
-"""SPECTERSCAN v3.1 — Elite Multi-Engine OSINT Crawl & Recon Engine (Full Feature Suite)."""
+#!/usr/init/env python3
+"""SPECTERSCAN v4.0 — Elite Multi-Engine OSINT Crawl & Recon Engine (Full Suite & Max Power)."""
 import sys, os, urllib.parse, base64, time, datetime, re, socket, ipaddress, concurrent.futures, sqlite3, threading, queue, random
 try:
     import requests
@@ -16,67 +16,44 @@ def check_dependencies():
 
 has_display = os.environ.get("DISPLAY") is not None or sys.platform == "win32" or sys.platform == "darwin"
 
+# --- MASSIVE ELITE DORK MATRIX (Incorporate All Advanced Recon Vectors) ---
 DORK_MATRIX = {
-    "Default Asset Audit": 'intitle:"index of /" OR inurl:/backup OR filetype:sql OR filetype:bak OR filetype:txt OR filetype:csv OR filetype:log OR filetype:xls OR filetype:xlsx OR filetype:pdf',
+    "Directory Index & Sensitive Files": 'intitle:"index of /" OR intitle:"index.of" (htpasswd OR pwd.db OR "credentials" OR "passwords.xlsx" OR ".git" OR "master.passwd")',
     
-    "Exposed Credentials (.env & Secrets)": 'filetype:env "DB_PASSWORD" OR "JWT_SECRET" OR "API_KEY" OR "SECRET_KEY" OR "AWS_ACCESS_KEY_ID" OR "STRIPE_SECRET" OR "BEARER_TOKEN"',
+    "Paste & Dump Platforms (Pastebin / Rentry / ControlC)": '(site:pastebin.com OR site:controlc.com OR site:rentry.co OR site:ghostbin.com) (intext:"password" OR intext:"api_key" OR intext:"SECRET_KEY" OR intext:"username")',
     
-    "Database & SQL Dumps (Deep)": 'filetype:sql "INSERT INTO" OR "SELECT * FROM" OR "mysql.user" OR "pg_shadow" OR "sqlite_master" OR "UNION SELECT" OR "information_schema" OR "IDENTIFIED BY"',
+    "Environment & Cloud Config Leakage": 'filetype:env OR filetype:yml OR filetype:yaml OR filetype:ini OR filetype:config ("DB_PASSWORD" OR "MAIL_PASSWORD" OR "POSTGRES_PASSWORD" OR "JWT_SECRET" OR "mailer_password:")',
     
-    "Exposed Config & App Settings": 'filetype:cfg OR filetype:ini OR filetype:conf OR filetype:config OR filetype:json ("password=" OR "api_key=" OR "secret=" OR "database_url")',
+    "Exposed WordPress & CMS Backups": 'inurl:/wp-content/uploads/ (ext:txt OR ext:sql OR ext:bak OR ext:log) ("username" AND "password" OR "pwd" OR "db_password")',
     
-    "Multi-Cloud Object Storage (S3, Azure, GCP)": 'site:s3.amazonaws.com OR site:blob.core.windows.net OR site:googleapis.com OR site:digitaloceanspaces.com "index of /" OR filetype:env OR filetype:sql',
+    "Cloud Blob & Object Storage Dumps": '(site:blob.core.windows.net OR site:s3.amazonaws.com) (ext:xls OR ext:xlsx OR ext:sql OR ext:txt) (login OR password OR username)',
     
-    "Public Git Repos & Version Control": 'inurl:"/.git" "index of /" OR inurl:".git/config" OR inurl:".git/HEAD" OR inurl:".svn" OR inurl:".hg"',
+    "Database Dumps & SQL Inserter Logs": 'ext:sql OR ext:log ("INSERT INTO" OR "SELECT * FROM" OR "mysql_query" OR "alter user" OR "identified by" OR "insert into users")',
     
-    "Vulnerable File Upload Directories": 'inurl:/wp-content/uploads/ OR inurl:/uploads/ OR inurl:/storage/ OR inurl:/media/ (filetype:txt OR filetype:bak OR filetype:sql OR filetype:env OR filetype:log)',
+    "Application Properties & JSON Secrets": '(inurl:"application.properties" OR inurl:"config.json" OR inurl:"parameters.yml") (password OR secret OR credential)',
     
-    "Docker, K8s & Terraform State Leaks": 'filetype:yml OR filetype:yaml OR filetype:tfstate ("docker-compose" OR "kubernetes" OR "terraform" OR "aws_instance") (password OR secret OR token OR access_key)',
-    
-    "CI/CD & Jenkins Console Logs": 'inurl:"/job/" OR inurl:"/jenkins/" OR inurl:"/gitlab/" (filetype:txt OR filetype:log) ("consoleOutput" OR "password" OR "BUILD_FAILURE" OR "token")',
-    
-    "SSH, TLS & Cryptographic Private Keys": 'filetype:pem OR filetype:key OR filetype:crt OR filetype:p12 ("BEGIN RSA PRIVATE KEY" OR "BEGIN OPENSSH PRIVATE KEY" OR "BEGIN PRIVATE KEY" OR "PRIVATE KEY")',
-    
-    "Enterprise Document Admin Leaks": 'filetype:pdf OR filetype:docx OR filetype:xlsx OR filetype:pptx ("confidential" OR "internal use only" OR "password" OR "credentials" OR "network diagram")',
-    
-    "OAuth, JWT & API Bearer Tokens": 'filetype:json OR filetype:txt ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" OR "Bearer eyJ" OR "oauth_token" OR "client_secret")',
+    "SSH, Private Keys & Auth Certificates": 'ext:pem OR ext:key OR ext:pub ("BEGIN RSA PRIVATE KEY" OR "BEGIN OPENSSH PRIVATE KEY" OR "id_rsa" OR ".ssh/")',
     
     "Financial Data, Ledger & Card Records": 'filetype:csv OR filetype:txt OR filetype:sql ("cvv" OR "exp_date" OR "card_number" OR "credit_card" OR "billing_address" OR "track1" OR "track2" OR "fullz")',
     
-    "Internal Dashboard & Grafana/Prometheus Leaks": 'intitle:"Grafana" OR intitle:"Prometheus Time Series" OR intitle:"Kibana" OR intitle:"RabbitMQ Management" "Sign in" OR "Overview"',
-    
-    "Broad SQL, Backup & Financial Sweep": 'filetype:txt OR filetype:csv OR filetype:sql OR filetype:log OR filetype:bak OR filetype:env ("password" OR "username" OR "email" OR "api_key" OR "secret" OR "cvv" OR "card_number" OR "UNION SELECT")',
+    "Broad Plaintext Credential Sweep": 'filetype:txt OR filetype:csv OR filetype:sql OR filetype:log ("password" OR "passwd" OR "pwd" OR "username" OR "secret_key" OR "@gmail.com")',
 }
 
 QUERY_ROTATIONS = [
     None,
-    'filetype:txt "password" OR "username" OR "email"',
-    'filetype:sql "INSERT INTO" OR "SELECT" OR "password"',
-    'filetype:csv "email" OR "password" OR "phone"',
-    'filetype:xls OR filetype:xlsx "password" OR "username"',
-    'filetype:pdf "password" OR "confidential" OR "credentials"',
-    'filetype:log "password" OR "pwd=" OR "login" OR "error"',
-    'filetype:env OR filetype:yml OR filetype:yaml "SECRET" OR "PASSWORD"',
-    'filetype:sql "mysql_query" OR "pg_connect" OR "sqlite_master" OR "CREATE TABLE"',
-    'filetype:sql "UNION SELECT" OR "CONCAT(" OR "information_schema" OR "table_name"',
-    'filetype:bak OR filetype:sql OR filetype:tar "db_password" OR "db_user" OR "db_name"',
-    'filetype:sql OR filetype:txt "admin" OR "administrator" "password" OR "hash"',
-    'inurl:dump OR inurl:backup OR inurl:sql (filetype:sql OR filetype:txt OR filetype:gz)',
-    'site:s3.amazonaws.com OR site:blob.core.windows.net OR site:googleapis.com "index of" OR "passwd" OR "config"',
-    'site:s3.amazonaws.com (filetype:env OR filetype:json OR filetype:sql OR filetype:yaml)',
-    'site:digitaloceanspaces.com OR site:backblazeb2.com ("secret" OR "key" OR "password")',
-    'inurl:".git/config" OR inurl:".git/HEAD" OR inurl:"/.git/index"',
-    'site:github.com OR site:gitlab.com ("DB_PASSWORD" OR "JWT_SECRET" OR "API_KEY" OR "UNION SELECT" OR "STRIPE_KEY")',
-    'site:gist.github.com ("password=" OR "api_key=" OR "secret=" OR "bearer ")',
-    'site:pastebin.com OR site:ghostbin.com OR site:controlc.com ("password" OR "api_key" OR "sql" OR "authorization:")',
-    'intitle:"index of" / "wp-config.php" OR "configuration.php" OR ".env" OR "settings.py"',
-    'filetype:json OR filetype:cfg OR filetype:ini ("api_key" OR "secret_key" OR "aws_access_key_id")',
-    'inurl:config OR inurl:settings OR inurl:setup (filetype:xml OR filetype:json OR filetype:yml)',
-    'filetype:pem OR filetype:key OR filetype:crt ("BEGIN PRIVATE KEY" OR "BEGIN RSA PRIVATE KEY")',
-    'inurl:"/jenkins/" OR inurl:"/hudson/" "consoleOutput" OR "password"',
-    'inurl:"/phpmyadmin/" OR inurl:"/dbadmin/" OR inurl:"/sql/" intitle:"phpMyAdmin"',
-    'filetype:log "Failed password for" OR "Invalid user" OR "authentication failure"',
+    'site:pastebin.com "admin password" OR "password" OR "api_key"',
+    'site:controlc.com intext:"password" OR intext:"username"',
+    'site:rentry.co intext:"password" OR intext:"secret"',
+    'filetype:env "DB_PASSWORD" OR "JWT_SECRET" OR "MAIL_PASSWORD"',
+    'intitle:"index of" "credentials" OR "passwords.xlsx" OR "pwd.db"',
+    'inurl:/wp-content/uploads/ ext:txt "username" AND "password"',
+    'site:blob.core.windows.net ext:xls OR ext:xlsx (login | password)',
+    'ext:sql "insert into users" OR "mysql_query" OR "identified by"',
     'intitle:"index of /" "id_rsa" OR "id_dsa" OR ".ssh/"',
+    'filetype:log intext:password after:2018 intext:@gmail.com',
+    'site:github.com ("DB_PASSWORD" OR "JWT_SECRET" OR "UNION SELECT")',
+    'inurl:wp-config.php.save',
+    'intitle:"index of /" "htpasswd.txt"',
 ]
 
 USER_AGENTS = [
@@ -115,8 +92,8 @@ def banner():
 """
     live(c(art, T.BOLD, T.GREEN))
     live(c("  ╔══════════════════════════════════════════════════════════════╗", T.CYAN))
-    live(c("  ║   SPECTERSCAN v3.1  //  MAX-POWER RECON & OSINT ENGINE       ║", T.BOLD, T.CYAN))
-    live(c("  ║   multi-engine (3/3) · query-rotate · unconstrained dump     ║", T.DIM, T.CYAN))
+    live(c("  ║   SPECTERSCAN v4.0  //  MAX-POWER ELITE OSINT ENGINE         ║", T.BOLD, T.CYAN))
+    live(c("  ║   multi-engine (3/3) · custom dorks · unconstrained dump     ║", T.DIM, T.CYAN))
     live(c("  ╚══════════════════════════════════════════════════════════════╝", T.CYAN))
     live("")
 
@@ -170,7 +147,7 @@ def extract_phones(text):
 
 def extract_usernames(text):
     text = str(text or ""); out = []
-    for pat in [r"(?i)\b(?:user(?:name)?|login|account|uid|user_name|user-name)\s*[:=]\s*[\"']?([^\s,;\"']{2,80})[\"']?", r"(?i)\b(?:user(?:name)?|login)\s+[\"']([^\s\"']{2,80})[\"']"]:
+    for pat in [r"(?i)\b(?:user(?:name)?|login|account|uid|user_name|uname)\s*[:=]\s*[\"']?([^\s,;\"']{2,80})[\"']?", r"(?i)\b(?:user(?:name)?|login)\s+[\"']([^\s\"']{2,80})[\"']"]:
         for m in re.findall(pat, text):
             val = m.strip().strip("\"'")
             if val.lower() in ("null", "none", "true", "false", "undefined", "admin@", "user@") or "@" in val: continue
@@ -326,19 +303,18 @@ def build_query_rotations(base_query):
     out = []
     for q in rotations:
         if q and q not in out: out.append(q)
-    return out[:12]
+    return out[:15]
 
 def score_url(url, query=""):
     u = (url or "").lower(); score = 0
     if re.search(r"/\.env(?:$|\?|#|/)", u) or u.endswith(".env") or "/.env" in u: score += 25
     if re.search(r"/\.git(?:/|$)", u) or "/.git/" in u: score += 22
     if re.search(r"\.(sql|bak|dump|sql\.gz|tar\.gz|log|cfg|ini|yml|yaml|pem|key|txt|csv|xls|xlsx|pdf)(?:\?|$)", u): score += 20
-    for s in ("docker-compose", "wp-config", "config.php", "credentials", "secrets.json", "id_rsa", "database", "backup", "cvv", "card"):
-        if s in u: score += 12
-    if any(x in u for x in ("github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent", "gist.github")):
-        score += 10
+    for s in ("docker-compose", "wp-config", "config.php", "credentials", "secrets.json", "id_rsa", "database", "backup", "cvv", "card", "password"):
+        if s in u: score += 15
+    if any(x in u for x in ("github.com", "gitlab.com", "pastebin.com", "controlc.com", "rentry.co")):
+        score += 15
         if "/blob/" in u or "/raw/" in u: score += 8
-    if any(x in u for x in ("pastebin.com", "ghostbin", "hastebin", "controlc.com")): score += 10
     for n in ("wikipedia.org", "britannica.com", "deutschebahn", "bahn.de", "db.com", "microsoft.com", "apple.com", "facebook.com", "twitter.com", "linkedin.com", "youtube.com", "reddit.com"):
         if n in u: score -= 30
     return score
@@ -440,12 +416,12 @@ def execute_intelligence_engine(final_dork, log_callback=None):
                 log(c(f"    · {name}: {len(batch)} link(s)", T.DIM))
                 for l in batch:
                     if l not in discovered_links: discovered_links.append(l)
-        if len(discovered_links) >= 60:
+        if len(discovered_links) >= 70:
             log(c("[+] Target link saturation reached — deploying deep crawl", T.GREEN)); break
         time.sleep(random.uniform(0.3, 0.8))
     discovered_links = prioritize_links(discovered_links, final_dork)
     total_discovered = len(discovered_links)
-    crawl_queue = discovered_links[:40]
+    crawl_queue = discovered_links[:50]
     total_queued = len(crawl_queue)
     if total_discovered == 0:
         log(c("[!] Harvest returned 0 links. Check network connectivity or firewall state.", T.RED))
@@ -454,7 +430,7 @@ def execute_intelligence_engine(final_dork, log_callback=None):
         box_line("HARVESTED URLS MATRIX")
         for i, u in enumerate(crawl_queue, 1):
             log(c(f"  {i:02d}. {u}", T.WHITE))
-        box_line("DEEP PLAINTEXT EXTRACTION STREAM")
+        box_line("DEEP PLAINTEXT EXTRACTION STREAM (CREDENTIALS PRIORITIZED)")
     aggregated_emails, aggregated_phones, aggregated_usernames, aggregated_passwords, aggregated_env, aggregated_records = [], [], [], [], [], []
     for idx, target in enumerate(crawl_queue, 1):
         fetch_url = github_blob_to_raw(target)
@@ -556,7 +532,7 @@ if not has_display and "--gui" not in sys.argv:
                 live(f"      url={rec.get('source_url')}")
                 live(f"      evidence={rec.get('raw_evidence')}")
                 live(f"      fix={rec.get('remediation')}")
-        live(""); live(c("  █ SPECTERSCAN v3.1 sweep complete █", T.BOLD, T.GREEN)); live("")
+        live(""); live(c("  █ SPECTERSCAN v4.0 sweep complete █", T.BOLD, T.GREEN)); live("")
     if __name__ == "__main__": run_cli()
 else:
     import customtkinter as ctk
@@ -565,16 +541,16 @@ else:
     class AceDorkerGUI(ctk.CTk):
         def __init__(self):
             super().__init__()
-            self.title("SPECTERSCAN v3.1"); self.geometry("1000x720")
+            self.title("SPECTERSCAN v4.0"); self.geometry("1000x720")
             self.scan_running = False; self.log_queue = queue.Queue(); self.dork_matrix = DORK_MATRIX
-            ctk.CTkLabel(self, text="SPECTERSCAN v3.1", font=ctk.CTkFont(size=24, weight="bold"), text_color=ACE_PURPLE).pack(pady=(16, 4))
-            ctk.CTkLabel(self, text="Max-Power OSINT · 3/3 Engines Active · SQL & Financial Sweep", text_color="gray").pack()
+            ctk.CTkLabel(self, text="SPECTERSCAN v4.0", font=ctk.CTkFont(size=24, weight="bold"), text_color=ACE_PURPLE).pack(pady=(16, 4))
+            ctk.CTkLabel(self, text="Elite OSINT · Multi-Engine (Google/Bing/DDG) · Credential & Dump Sweep", text_color="gray").pack()
             form = ctk.CTkFrame(self); form.pack(fill="x", padx=16, pady=12)
             ctk.CTkLabel(form, text="Target domain / IP (optional)").pack(anchor="w", padx=10, pady=(8, 0))
             self.domain_entry = ctk.CTkEntry(form, placeholder_text="example.com"); self.domain_entry.pack(fill="x", padx=10, pady=4)
             ctk.CTkLabel(form, text="Query class").pack(anchor="w", padx=10, pady=(8, 0))
             self.category_select = ctk.CTkOptionMenu(form, values=list(self.dork_matrix.keys())); self.category_select.pack(fill="x", padx=10, pady=4)
-            self.category_select.set(list(self.dork_matrix.keys())[2])
+            self.category_select.set(list(self.dork_matrix.keys())[1])
             self.scan_btn = ctk.CTkButton(self, text="DEPLOY UNCONSTRAINED SCAN", fg_color=ACE_PURPLE, command=self.start_scan_thread); self.scan_btn.pack(pady=8)
             self.status_label = ctk.CTkLabel(self, text="Core Status: Idle", text_color="gray"); self.status_label.pack()
             self.log_output = ctk.CTkTextbox(self, height=380); self.log_output.pack(fill="both", expand=True, padx=16, pady=12)
