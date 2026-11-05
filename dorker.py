@@ -1,16 +1,14 @@
 import sys
 import os
 import urllib.parse
+import base64
 import time
 import datetime
 import re
-import io
 import socket
 import ipaddress
 import concurrent.futures
 import sqlite3
-import json
-import csv
 import threading
 import queue
 
@@ -20,14 +18,6 @@ try:
 except ImportError:
     requests = None
     BeautifulSoup = None
-
-try:
-    from pypdf import PdfReader
-except ImportError:
-    try:
-        from PyPDF2 import PdfReader
-    except ImportError:
-        PdfReader = None
 
 def check_dependencies():
     if not requests or not BeautifulSoup:
@@ -56,12 +46,8 @@ DB_FILE = "acedorker_history.db"
 def init_db():
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
-    cursor.execute('''CREATE TABLE IF NOT EXISTS scans (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT, query TEXT, target TEXT,
-        total_discovered INTEGER, emails_found INTEGER, records_found INTEGER)''')
-    cursor.execute('''CREATE TABLE IF NOT EXISTS findings (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, scan_id INTEGER, finding_type TEXT, severity TEXT,
-        source_url TEXT, detection_time TEXT, raw_evidence TEXT, remediation TEXT)''')
+    cursor.execute("CREATE TABLE IF NOT EXISTS scans (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT, query TEXT, target TEXT, total_discovered INTEGER, emails_found INTEGER, records_found INTEGER)")
+    cursor.execute("CREATE TABLE IF NOT EXISTS findings (id INTEGER PRIMARY KEY AUTOINCREMENT, scan_id INTEGER, finding_type TEXT, severity TEXT, source_url TEXT, detection_time TEXT, raw_evidence TEXT, remediation TEXT)")
     conn.commit()
     conn.close()
 
@@ -70,13 +56,10 @@ def save_scan_history(query, target, discovered_count, emails, records):
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     ts = datetime.datetime.utcnow().isoformat()
-    cursor.execute("INSERT INTO scans (timestamp, query, target, total_discovered, emails_found, records_found) VALUES (?, ?, ?, ?, ?, ?)",
-                   (ts, query, target or "Global", discovered_count, len(emails), len(records)))
+    cursor.execute("INSERT INTO scans (timestamp, query, target, total_discovered, emails_found, records_found) VALUES (?, ?, ?, ?, ?, ?)", (ts, query, target or "Global", discovered_count, len(emails), len(records)))
     scan_id = cursor.lastrowid
     for r in records:
-        cursor.execute("INSERT INTO findings (scan_id, finding_type, severity, source_url, detection_time, raw_evidence, remediation) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (scan_id, r.get("finding_type", "Exposed Asset"), r.get("severity", "Medium"),
-                        r.get("source_url", ""), ts, r.get("raw_evidence", ""), r.get("remediation", "")))
+        cursor.execute("INSERT INTO findings (scan_id, finding_type, severity, source_url, detection_time, raw_evidence, remediation) VALUES (?, ?, ?, ?, ?, ?, ?)", (scan_id, r.get("finding_type", "Exposed Asset"), r.get("severity", "Medium"), r.get("source_url", ""), ts, r.get("raw_evidence", ""), r.get("remediation", "")))
     conn.commit()
     conn.close()
     return scan_id
@@ -85,20 +68,20 @@ def evaluate_risk(finding_type, context=""):
     c_lower = (finding_type + " " + context).lower()
     if "sql" in c_lower or "bak" in c_lower or "backup" in c_lower or "database" in c_lower:
         return "Critical", "Public database backup or raw dump identified.", "Immediately restrict directory indexing and file permissions."
-    elif "env" in c_lower or "jwt_secret" in c_lower or "db_password" in c_lower or "api_key" in c_lower:
+    if "env" in c_lower or "jwt_secret" in c_lower or "db_password" in c_lower or "api_key" in c_lower:
         return "High", "Publicly exposed configuration or environment secrets file.", "Revoke leaked API keys/passwords immediately and secure file permissions."
-    elif "index of" in c_lower or "git" in c_lower:
+    if "index of" in c_lower or "git" in c_lower:
         return "Medium", "Exposed directory listing or version control directory.", "Disable directory browsing and protect /.git directories."
-    elif "@" in finding_type or "email" in c_lower:
+    if "@" in finding_type or "email" in c_lower:
         return "Informational", "Public contact email address discovered.", "Monitor for potential targeted phishing or spam harvesting."
     return "Medium", "Potentially sensitive file or credential pattern detected.", "Review content manually to verify exposure status."
 
 def extract_all_emails(text):
-    found = re.findall(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', str(text) or "")
+    found = re.findall(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", str(text) or "")
     out = []
     for e in found:
         el = e.lower()
-        if el.endswith(('.png', '.jpg', '.jpeg', '.gif', '.css', '.js', '.svg', '.webp')):
+        if el.endswith((".png", ".jpg", ".jpeg", ".gif", ".css", ".js", ".svg", ".webp")):
             continue
         if e not in out:
             out.append(e)
@@ -111,12 +94,11 @@ def parse_content(content_text, source_url=""):
     for em in extract_all_emails(text_str):
         if em not in emails:
             emails.append(em)
-
     secret_key_re = re.compile(r"(?im)^\s*([A-Z][A-Z0-9_]{2,64})\s*[=:]\s*[\"']?([^\s\"'#]{4,200})[\"']?")
     sensitive_tokens = (
         "PASSWORD", "PASSWD", "PWD", "SECRET", "TOKEN", "API_KEY", "APIKEY",
         "ACCESS_KEY", "PRIVATE", "JWT", "AUTH", "DATABASE_URL", "DB_", "MONGO",
-        "REDIS", "AWS_", "STRIPE", "SMTP", "MAIL_", "CREDENTIAL"
+        "REDIS", "AWS_", "STRIPE", "SMTP", "MAIL_", "CREDENTIAL",
     )
     env_hits = []
     for m in secret_key_re.finditer(text_str):
@@ -124,13 +106,11 @@ def parse_content(content_text, source_url=""):
         if any(tok in key.upper() for tok in sensitive_tokens):
             shown = val if len(val) <= 80 else val[:40] + "…" + val[-12:]
             env_hits.append(f"{key}={shown}")
-
     card_match = re.search(r"\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\b", text_str)
     user_match = re.search(r"(?i)\b(?:user(?:name)?|login|account)\s*[:=]\s*([^\s,;\"']{2,80})", text_str)
     pwd_match = re.search(r"(?i)\b(?:pass(?:word)?|pwd|secret|api[_-]?key)\s*[:=]\s*([^\s,;\"']{2,120})", text_str)
     index_of = "index of" in text_str.lower()
     pem_match = re.search(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", text_str)
-
     if card_match or pwd_match or user_match or env_hits or index_of or pem_match:
         f_type = "Exposed Asset"
         if pem_match:
@@ -167,7 +147,7 @@ def parse_content(content_text, source_url=""):
 def resolve_and_verify_ip(url):
     try:
         parsed = urllib.parse.urlparse(url)
-        if parsed.scheme not in ('http', 'https'):
+        if parsed.scheme not in ("http", "https"):
             return None, None
         hostname = parsed.hostname
         if not hostname:
@@ -185,15 +165,13 @@ def resolve_and_verify_ip(url):
         return None, None
 
 def safe_fetch(target, headers):
-    """Fetch URL safely. Search engines: direct GET. Targets: SSRF DNS check, keep hostname for TLS."""
     search_hosts = ("google.com", "duckduckgo.com", "bing.com", "yahoo.com")
     if any(domain in target for domain in search_hosts):
         try:
-            resp = requests.get(target, headers=headers, timeout=12, allow_redirects=True)
+            resp = requests.get(target, headers=headers, timeout=15, allow_redirects=True)
             return resp.status_code, resp.content
         except Exception:
             return 500, None
-
     hostname, safe_ip = resolve_and_verify_ip(target)
     if not hostname or not safe_ip:
         return 403, None
@@ -213,28 +191,58 @@ def safe_fetch(target, headers):
     except Exception:
         return 500, None
 
+def _decode_bing_redirect(href):
+    if not href or "bing.com/ck/" not in href:
+        return None
+    try:
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+        u = (qs.get("u") or [None])[0]
+        if not u:
+            return None
+        payload = u[2:] if u.startswith("a1") else u
+        pad = "=" * (-len(payload) % 4)
+        try:
+            raw = base64.urlsafe_b64decode(payload + pad)
+        except Exception:
+            raw = base64.b64decode(payload + pad)
+        try:
+            s = raw.decode("utf-8")
+        except Exception:
+            s = raw.decode("latin-1", errors="ignore")
+        if s.startswith("http"):
+            return s
+    except Exception:
+        return None
+    return None
+
 def _normalize_result_url(href):
     if not href:
         return None
     href = href.strip()
-    if href.startswith('/url?q=') or '/url?q=' in href:
+    bing = _decode_bing_redirect(href)
+    if bing:
+        href = bing
+    if href.startswith("/url?q=") or "/url?q=" in href:
         try:
-            href = urllib.parse.unquote(href.split('/url?q=')[1].split('&')[0])
+            href = urllib.parse.unquote(href.split("/url?q=")[1].split("&")[0])
         except Exception:
             return None
-    if 'uddg=' in href:
+    if "uddg=" in href:
         try:
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
-            if qs.get('uddg'):
-                href = urllib.parse.unquote(qs['uddg'][0])
+            if qs.get("uddg"):
+                href = urllib.parse.unquote(qs["uddg"][0])
         except Exception:
             pass
-    if not href.startswith('http'):
+    if not href.startswith("http"):
         return None
     low = href.lower()
-    blocked = ('google.com', 'googleapis.com', 'gstatic.com', 'youtube.com',
-               'duckduckgo.com', 'bing.com', 'microsoft.com', 'yahoo.com',
-               'accounts.google', 'support.google')
+    blocked = (
+        "google.com", "googleapis.com", "gstatic.com", "youtube.com",
+        "duckduckgo.com", "bing.com", "microsoft.com", "yahoo.com",
+        "accounts.google", "support.google", "live.com", "msn.com",
+        "microsoftonline.com", "office.com", "aka.ms",
+    )
     if any(b in low for b in blocked):
         return None
     return href
@@ -245,17 +253,12 @@ def harvest_google(query, headers):
         url = f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}&hl=en&gl=us&num=30"
         status, content = safe_fetch(url, headers)
         if status == 200 and content:
-            html = content.decode('utf-8', errors='ignore')
-            soup = BeautifulSoup(html, 'html.parser')
-            for a in soup.find_all('a', href=True):
-                real = _normalize_result_url(a['href'])
+            html = content.decode("utf-8", errors="ignore")
+            soup = BeautifulSoup(html, "html.parser")
+            for a in soup.find_all("a", href=True):
+                real = _normalize_result_url(a["href"])
                 if real and real not in links:
                     links.append(real)
-            if len(links) < 3:
-                for m in re.findall(r'/url\?q=(https?://[^&"\']+)', html):
-                    real = _normalize_result_url('/url?q=' + m)
-                    if real and real not in links:
-                        links.append(real)
     except Exception:
         pass
     return links
@@ -266,18 +269,13 @@ def harvest_duckduckgo(query, headers):
         url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote_plus(query)}"
         status, content = safe_fetch(url, headers)
         if status == 200 and content:
-            html = content.decode('utf-8', errors='ignore')
-            soup = BeautifulSoup(html, 'html.parser')
-            candidates = soup.select('a.result__a, a.result__url, a.result-link') or soup.find_all('a', href=True)
+            html = content.decode("utf-8", errors="ignore")
+            soup = BeautifulSoup(html, "html.parser")
+            candidates = soup.select("a.result__a, a.result__url, a.result-link") or soup.find_all("a", href=True)
             for a in candidates:
-                real = _normalize_result_url(a.get('href') or '')
+                real = _normalize_result_url(a.get("href") or "")
                 if real and real not in links:
                     links.append(real)
-            if len(links) < 3:
-                for m in re.findall(r'uddg=(https?%3A%2F%2F[^&"\']+)', html):
-                    real = _normalize_result_url('https://duckduckgo.com/l/?uddg=' + m)
-                    if real and real not in links:
-                        links.append(real)
     except Exception:
         pass
     return links
@@ -285,59 +283,68 @@ def harvest_duckduckgo(query, headers):
 def harvest_bing(query, headers):
     links = []
     try:
-        url = f"https://www.bing.com/search?q={urllib.parse.quote_plus(query)}&count=30"
+        url = f"https://www.bing.com/search?q={urllib.parse.quote_plus(query)}&count=30&setlang=en"
         status, content = safe_fetch(url, headers)
         if status == 200 and content:
-            html = content.decode('utf-8', errors='ignore')
-            soup = BeautifulSoup(html, 'html.parser')
-            for a in soup.select('li.b_algo h2 a, h2 a'):
-                real = _normalize_result_url(a.get('href') or '')
+            html = content.decode("utf-8", errors="ignore")
+            soup = BeautifulSoup(html, "html.parser")
+            for a in soup.select("li.b_algo h2 a, h2 a"):
+                real = _normalize_result_url(a.get("href") or "")
                 if real and real not in links:
                     links.append(real)
-            if len(links) < 3:
-                for a in soup.find_all('a', href=True):
-                    real = _normalize_result_url(a['href'])
-                    if real and real not in links:
-                        links.append(real)
+            if len(links) < 5:
+                for m in re.findall(r"u=a1([A-Za-z0-9_\-]+)", html):
+                    try:
+                        pad = "=" * (-len(m) % 4)
+                        try:
+                            raw = base64.urlsafe_b64decode(m + pad)
+                        except Exception:
+                            raw = base64.b64decode(m + pad)
+                        s = raw.decode("utf-8", errors="ignore")
+                        real = _normalize_result_url(s)
+                        if real and real not in links:
+                            links.append(real)
+                    except Exception:
+                        continue
     except Exception:
         pass
     return links
 
 def execute_intelligence_engine(final_dork, log_callback=None):
     if log_callback:
-        log_callback("[*] Initializing multi-engine harvest (DuckDuckGo + Bing + Google)...")
+        log_callback("[*] Initializing multi-engine harvest (Bing primary + DuckDuckGo + Google)...")
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "gzip, deflate",
-        "Connection": "keep-alive",
-        "Upgrade-Insecure-Requests": "1",
-        "Referer": "https://www.google.com/",
+        "Referer": "https://www.bing.com/",
     }
     discovered_links = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
-        futures = [
-            executor.submit(harvest_duckduckgo, final_dork, headers),
-            executor.submit(harvest_bing, final_dork, headers),
-            executor.submit(harvest_google, final_dork, headers),
-        ]
-        for fut in futures:
-            for l in fut.result():
+        f_bing = executor.submit(harvest_bing, final_dork, headers)
+        f_ddg = executor.submit(harvest_duckduckgo, final_dork, headers)
+        f_google = executor.submit(harvest_google, final_dork, headers)
+        batches = {
+            "Bing": f_bing.result(),
+            "DuckDuckGo": f_ddg.result(),
+            "Google": f_google.result(),
+        }
+        for name, batch in batches.items():
+            if log_callback:
+                log_callback(f"    · {name}: {len(batch)} link(s)")
+            for l in batch:
                 if l not in discovered_links:
                     discovered_links.append(l)
-
     total_discovered = len(discovered_links)
     crawl_queue = discovered_links[:20]
     total_queued = len(crawl_queue)
     if log_callback:
         if total_discovered == 0:
             log_callback("[!] Harvest returned 0 links. Search engines may be blocking this IP (CAPTCHA/consent).")
-            log_callback("[!] Tip: retry later, use a residential network/VPN, or narrow the dork with a domain.")
+            log_callback("[!] Tip: retry on Wi-Fi/residential network, or add a specific domain target.")
         else:
             log_callback(f"[+] Harvest successful. Total discovered: {total_discovered} | Queued for live crawl: {total_queued}")
             log_callback("\n" + "═" * 65 + "\n[🚀] ENGAGING REAL-TIME AUTOMATED CRAWL & DEEP PARSE:\n" + "═" * 65)
-
     aggregated_emails, aggregated_records = [], []
     for idx, target in enumerate(crawl_queue, 1):
         if log_callback:
@@ -346,7 +353,7 @@ def execute_intelligence_engine(final_dork, log_callback=None):
         if t_status == 200 and t_bytes:
             if log_callback:
                 log_callback("    └── [STATUS 200 OK] Fetch complete. Parsing payload...")
-            t_text = t_bytes.decode('utf-8', errors='ignore')
+            t_text = t_bytes.decode("utf-8", errors="ignore")
             t_emails, t_records = parse_content(t_text, target)
             for em in t_emails:
                 if em not in aggregated_emails:
@@ -363,7 +370,6 @@ def execute_intelligence_engine(final_dork, log_callback=None):
         else:
             if log_callback:
                 log_callback(f"    └── [!] Connection dropped or blocked (HTTP Status: {t_status})")
-
     save_scan_history(final_dork, None, total_discovered, aggregated_emails, aggregated_records)
     return discovered_links, aggregated_emails, aggregated_records
 
@@ -392,7 +398,7 @@ if not has_display and "--gui" not in sys.argv:
             selected_key = keys_list[0]
         base_dork = DORK_MATRIX[selected_key]
         if target_domain:
-            if all(c in '0123456789.' for c in target_domain) and target_domain.count('.') == 3:
+            if all(c in "0123456789." for c in target_domain) and target_domain.count(".") == 3:
                 final_dork = f'site:"{target_domain}" OR ip:{target_domain} {base_dork}'
             else:
                 final_dork = f"site:{target_domain} {base_dork}"
@@ -412,7 +418,6 @@ if not has_display and "--gui" not in sys.argv:
 
 else:
     import customtkinter as ctk
-
     ctk.set_appearance_mode("Dark")
     ctk.set_default_color_theme("dark-blue")
     ACE_PURPLE = "#9B5DE5"
@@ -425,11 +430,8 @@ else:
             self.scan_running = False
             self.log_queue = queue.Queue()
             self.dork_matrix = DORK_MATRIX
-
-            ctk.CTkLabel(self, text="SPECTERDORKER v2.0", font=ctk.CTkFont(size=22, weight="bold"),
-                         text_color=ACE_PURPLE).pack(pady=(16, 4))
+            ctk.CTkLabel(self, text="SPECTERDORKER v2.0", font=ctk.CTkFont(size=22, weight="bold"), text_color=ACE_PURPLE).pack(pady=(16, 4))
             ctk.CTkLabel(self, text="Real-time OSINT crawl · multi-engine harvest", text_color="gray").pack()
-
             form = ctk.CTkFrame(self)
             form.pack(fill="x", padx=16, pady=12)
             ctk.CTkLabel(form, text="Target domain / IP (optional)").pack(anchor="w", padx=10, pady=(8, 0))
@@ -439,13 +441,10 @@ else:
             self.category_select = ctk.CTkOptionMenu(form, values=list(self.dork_matrix.keys()))
             self.category_select.pack(fill="x", padx=10, pady=4)
             self.category_select.set(list(self.dork_matrix.keys())[1])
-
-            self.scan_btn = ctk.CTkButton(self, text="DEPLOY AUTONOMOUS SCAN", fg_color=ACE_PURPLE,
-                                         command=self.start_scan_thread)
+            self.scan_btn = ctk.CTkButton(self, text="DEPLOY AUTONOMOUS SCAN", fg_color=ACE_PURPLE, command=self.start_scan_thread)
             self.scan_btn.pack(pady=8)
             self.status_label = ctk.CTkLabel(self, text="Core Status: Idle", text_color="gray")
             self.status_label.pack()
-
             self.log_output = ctk.CTkTextbox(self, height=320)
             self.log_output.pack(fill="both", expand=True, padx=16, pady=12)
             self.check_log_queue()
@@ -473,14 +472,12 @@ else:
             self.scan_btn.configure(state="disabled", text="[CRAWLING...]")
             self.log_output.delete("1.0", "end")
             self.animate_log_message("> Initialize Core [OK]")
-            self.animate_log_message("> Secure Dorking Matrix: LOADED")
             self.status_label.configure(text="Executing Automated Crawler...", text_color=ACE_PURPLE)
-
             target_domain = self.domain_entry.get().strip()
             selected_category = self.category_select.get()
             base_dork = self.dork_matrix[selected_category]
             if target_domain:
-                if all(c in '0123456789.' for c in target_domain) and target_domain.count('.') == 3:
+                if all(c in "0123456789." for c in target_domain) and target_domain.count(".") == 3:
                     final_dork = f'site:"{target_domain}" OR ip:{target_domain} {base_dork}'
                 else:
                     final_dork = f"site:{target_domain} {base_dork}"
