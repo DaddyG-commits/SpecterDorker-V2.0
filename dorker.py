@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SPECTERSCAN v3.0 — Elite Multi-Engine OSINT Crawl & Recon Engine."""
+"""SPECTERSCAN v3.1 — Elite Multi-Engine OSINT Crawl & Recon Engine (Full Feature Suite)."""
 import sys, os, urllib.parse, base64, time, datetime, re, socket, ipaddress, concurrent.futures, sqlite3, threading, queue, random
 try:
     import requests
@@ -50,7 +50,6 @@ DORK_MATRIX = {
 
 QUERY_ROTATIONS = [
     None,
-    # --- Standard File/Credential Sweeps ---
     'filetype:txt "password" OR "username" OR "email"',
     'filetype:sql "INSERT INTO" OR "SELECT" OR "password"',
     'filetype:csv "email" OR "password" OR "phone"',
@@ -58,32 +57,22 @@ QUERY_ROTATIONS = [
     'filetype:pdf "password" OR "confidential" OR "credentials"',
     'filetype:log "password" OR "pwd=" OR "login" OR "error"',
     'filetype:env OR filetype:yml OR filetype:yaml "SECRET" OR "PASSWORD"',
-    
-    # --- Advanced SQL & Database Dumps ---
     'filetype:sql "mysql_query" OR "pg_connect" OR "sqlite_master" OR "CREATE TABLE"',
     'filetype:sql "UNION SELECT" OR "CONCAT(" OR "information_schema" OR "table_name"',
     'filetype:bak OR filetype:sql OR filetype:tar "db_password" OR "db_user" OR "db_name"',
     'filetype:sql OR filetype:txt "admin" OR "administrator" "password" OR "hash"',
     'inurl:dump OR inurl:backup OR inurl:sql (filetype:sql OR filetype:txt OR filetype:gz)',
-    
-    # --- Cloud Storage & S3 Bucket Leaks ---
     'site:s3.amazonaws.com OR site:blob.core.windows.net OR site:googleapis.com "index of" OR "passwd" OR "config"',
     'site:s3.amazonaws.com (filetype:env OR filetype:json OR filetype:sql OR filetype:yaml)',
     'site:digitaloceanspaces.com OR site:backblazeb2.com ("secret" OR "key" OR "password")',
-    
-    # --- Git, Source Code & Repository Exploits ---
     'inurl:".git/config" OR inurl:".git/HEAD" OR inurl:"/.git/index"',
     'site:github.com OR site:gitlab.com ("DB_PASSWORD" OR "JWT_SECRET" OR "API_KEY" OR "UNION SELECT" OR "STRIPE_KEY")',
     'site:gist.github.com ("password=" OR "api_key=" OR "secret=" OR "bearer ")',
     'site:pastebin.com OR site:ghostbin.com OR site:controlc.com ("password" OR "api_key" OR "sql" OR "authorization:")',
-    
-    # --- Configuration, Secrets & Environment Leaks ---
     'intitle:"index of" / "wp-config.php" OR "configuration.php" OR ".env" OR "settings.py"',
     'filetype:json OR filetype:cfg OR filetype:ini ("api_key" OR "secret_key" OR "aws_access_key_id")',
     'inurl:config OR inurl:settings OR inurl:setup (filetype:xml OR filetype:json OR filetype:yml)',
     'filetype:pem OR filetype:key OR filetype:crt ("BEGIN PRIVATE KEY" OR "BEGIN RSA PRIVATE KEY")',
-    
-    # --- Admin Panels, Logs & Console Outputs ---
     'inurl:"/jenkins/" OR inurl:"/hudson/" "consoleOutput" OR "password"',
     'inurl:"/phpmyadmin/" OR inurl:"/dbadmin/" OR inurl:"/sql/" intitle:"phpMyAdmin"',
     'filetype:log "Failed password for" OR "Invalid user" OR "authentication failure"',
@@ -126,8 +115,8 @@ def banner():
 """
     live(c(art, T.BOLD, T.GREEN))
     live(c("  ╔══════════════════════════════════════════════════════════════╗", T.CYAN))
-    live(c("  ║   SPECTERSCAN v3.0  //  ELITE OSINT & SQL RECON ENGINE       ║", T.BOLD, T.CYAN))
-    live(c("  ║   multi-engine (3/3) · query-rotate · unlimited plaintext dump║", T.DIM, T.CYAN))
+    live(c("  ║   SPECTERSCAN v3.1  //  MAX-POWER RECON & OSINT ENGINE       ║", T.BOLD, T.CYAN))
+    live(c("  ║   multi-engine (3/3) · query-rotate · unconstrained dump     ║", T.DIM, T.CYAN))
     live(c("  ╚══════════════════════════════════════════════════════════════╝", T.CYAN))
     live("")
 
@@ -156,10 +145,9 @@ def save_scan_history(query, target, discovered_count, emails, records):
 
 def evaluate_risk(finding_type, context=""):
     cl = (finding_type + " " + context).lower()
-    if any(x in cl for x in ("sql", "bak", "backup", "database", "union select", "mysql.user")): return "Critical", "Public database dump, SQL source or raw backup identified.", "Immediately restrict database access, directory indexing, and file permissions."
-    if any(x in cl for x in ("env", "jwt_secret", "db_password", "api_key", "password")): return "High", "Publicly exposed configuration or environment secrets file.", "Revoke leaked API keys/passwords immediately and secure file permissions."
+    if any(x in cl for x in ("sql", "bak", "backup", "database", "union select", "mysql.user", "cvv", "card_number")): return "Critical", "Public database dump, financial ledger or raw backup identified.", "Immediately restrict file permissions and database public exposure."
+    if any(x in cl for x in ("env", "jwt_secret", "db_password", "api_key", "password")): return "High", "Publicly exposed configuration or environment secrets file.", "Revoke leaked API keys/passwords immediately."
     if "index of" in cl or "git" in cl: return "Medium", "Exposed directory listing or version control directory.", "Disable directory browsing and protect /.git directories."
-    if "@" in finding_type or any(x in cl for x in ("email", "phone", "pii")): return "Informational", "Public contact or PII data discovered.", "Monitor for potential targeted phishing or spam harvesting."
     return "Medium", "Potentially sensitive file or credential pattern detected.", "Review content manually to verify exposure status."
 
 def extract_all_emails(text):
@@ -218,25 +206,29 @@ def parse_content(content_text, source_url=""):
     usernames, passwords = extract_usernames(text_str), extract_passwords(text_str)
     env_hits = extract_env_secrets(text_str); records = []
     card_match = re.search(r"\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\b", text_str)
+    cvv_match = re.search(r"(?i)\b(?:cvv|cvc|ccv)\s*[:=]\s*([0-9]{3,4})\b", text_str)
     index_of = "index of" in text_str.lower()
     pem_match = re.search(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", text_str)
     sql_match = any(k in text_str.lower() for k in ("insert into", "select * from", "mysql_query", "pg_connect", "sqlite_master"))
-    if emails or phones or usernames or passwords or env_hits or card_match or index_of or pem_match or sql_match:
+    
+    if emails or phones or usernames or passwords or env_hits or card_match or cvv_match or index_of or pem_match or sql_match:
         f_type = "Exposed Asset"
         if pem_match: f_type = "Exposed Private Key"
-        elif card_match: f_type = "Exposed Payment Card"
+        elif card_match or cvv_match: f_type = "Exposed Financial Data / Cards"
         elif sql_match or "sql" in source_url.lower(): f_type = "Public Database SQL Dump"
         elif env_hits or passwords: f_type = "Exposed Credentials / Secrets"
         elif index_of: f_type = "Exposed Directory Listing"
         elif emails or phones or usernames: f_type = "PII / Contact Data"
+        
         sev, desc, remediation = evaluate_risk(f_type, text_str)
         parts = []
         if env_hits: parts.append("ENV/Secrets: " + "; ".join(env_hits[:10]))
+        if card_match: parts.append(f"Card: {card_match.group(0)}")
+        if cvv_match: parts.append(f"CVV: {cvv_match.group(0)}")
         if usernames: parts.append("Users: " + ", ".join(usernames[:10]))
         if passwords: parts.append("Passwords: " + ", ".join(passwords[:10]))
         if emails: parts.append("Emails: " + ", ".join(emails[:10]))
         if phones: parts.append("Phones: " + ", ".join(phones[:10]))
-        if card_match: parts.append(f"Card: {card_match.group(0)}")
         if pem_match: parts.append("PEM private key block present")
         if sql_match: parts.append("SQL query/dump structures verified")
         if not parts: parts.append(f"Context: {text_str[:250].strip()}")
@@ -341,7 +333,7 @@ def score_url(url, query=""):
     if re.search(r"/\.env(?:$|\?|#|/)", u) or u.endswith(".env") or "/.env" in u: score += 25
     if re.search(r"/\.git(?:/|$)", u) or "/.git/" in u: score += 22
     if re.search(r"\.(sql|bak|dump|sql\.gz|tar\.gz|log|cfg|ini|yml|yaml|pem|key|txt|csv|xls|xlsx|pdf)(?:\?|$)", u): score += 20
-    for s in ("docker-compose", "wp-config", "config.php", "credentials", "secrets.json", "id_rsa", "database", "backup"):
+    for s in ("docker-compose", "wp-config", "config.php", "credentials", "secrets.json", "id_rsa", "database", "backup", "cvv", "card"):
         if s in u: score += 12
     if any(x in u for x in ("github.com", "gitlab.com", "bitbucket.org", "raw.githubusercontent", "gist.github")):
         score += 10
@@ -376,7 +368,6 @@ def harvest_google(query, headers):
             for a in soup.find_all("a", href=True):
                 real = _normalize_result_url(a["href"])
                 if real and real not in links: links.append(real)
-            # Fallback regex extraction for google link wrappers
             for m in re.findall(r'/url\?q=(https?://[^&]+)', content.decode("utf-8", errors="ignore")):
                 real = _normalize_result_url(urllib.parse.unquote(m))
                 if real and real not in links: links.append(real)
@@ -565,7 +556,7 @@ if not has_display and "--gui" not in sys.argv:
                 live(f"      url={rec.get('source_url')}")
                 live(f"      evidence={rec.get('raw_evidence')}")
                 live(f"      fix={rec.get('remediation')}")
-        live(""); live(c("  █ SPECTERSCAN v3.0 sweep complete █", T.BOLD, T.GREEN)); live("")
+        live(""); live(c("  █ SPECTERSCAN v3.1 sweep complete █", T.BOLD, T.GREEN)); live("")
     if __name__ == "__main__": run_cli()
 else:
     import customtkinter as ctk
@@ -574,10 +565,10 @@ else:
     class AceDorkerGUI(ctk.CTk):
         def __init__(self):
             super().__init__()
-            self.title("SPECTERSCAN v3.0"); self.geometry("1000x720")
+            self.title("SPECTERSCAN v3.1"); self.geometry("1000x720")
             self.scan_running = False; self.log_queue = queue.Queue(); self.dork_matrix = DORK_MATRIX
-            ctk.CTkLabel(self, text="SPECTERSCAN v3.0", font=ctk.CTkFont(size=24, weight="bold"), text_color=ACE_PURPLE).pack(pady=(16, 4))
-            ctk.CTkLabel(self, text="Elite OSINT · 3/3 Engines Active · SQL & Plaintext Dump", text_color="gray").pack()
+            ctk.CTkLabel(self, text="SPECTERSCAN v3.1", font=ctk.CTkFont(size=24, weight="bold"), text_color=ACE_PURPLE).pack(pady=(16, 4))
+            ctk.CTkLabel(self, text="Max-Power OSINT · 3/3 Engines Active · SQL & Financial Sweep", text_color="gray").pack()
             form = ctk.CTkFrame(self); form.pack(fill="x", padx=16, pady=12)
             ctk.CTkLabel(form, text="Target domain / IP (optional)").pack(anchor="w", padx=10, pady=(8, 0))
             self.domain_entry = ctk.CTkEntry(form, placeholder_text="example.com"); self.domain_entry.pack(fill="x", padx=10, pady=4)
