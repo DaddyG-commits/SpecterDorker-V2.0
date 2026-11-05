@@ -18,21 +18,39 @@ has_display = os.environ.get("DISPLAY") is not None or sys.platform == "win32" o
 
 DORK_MATRIX = {
     "Default Asset Audit": 'intitle:"index of /" OR inurl:/backup OR filetype:sql OR filetype:bak OR filetype:txt OR filetype:csv OR filetype:log OR filetype:xls OR filetype:xlsx OR filetype:pdf',
-    "Exposed Credentials (.env)": 'filetype:env "DB_PASSWORD" OR "JWT_SECRET" OR "API_KEY" OR "SECRET_KEY" OR filetype:txt "password=" OR filetype:yml "password:" OR filetype:yaml "password:"',
-    "Database & SQL Dumps": 'filetype:sql "INSERT INTO" OR "SELECT * FROM" OR "mysql.user" OR "pg_shadow" OR "sqlite_master" OR "password" OR "passwd" OR "root@" OR "IDENTIFIED BY"',
-    "Exposed Config Files": 'filetype:cfg OR filetype:ini OR filetype:conf OR filetype:config "password=" OR "api_key" OR "secret" OR filetype:xml "password"',
-    "Open Amazon S3 Buckets": 'site:s3.amazonaws.com "index of /" OR site:s3.amazonaws.com filetype:env OR site:s3.amazonaws.com filetype:sql OR site:s3.amazonaws.com filetype:csv',
-    "Public Git Directories": 'inurl:"/.git" "index of /" OR inurl:".git/config" OR inurl:".git/HEAD"',
-    "Vulnerable File Uploads": 'inurl:/wp-content/uploads/ (filetype:txt OR filetype:bak OR filetype:sql OR filetype:env OR filetype:log) OR inurl:/uploads/ (filetype:txt OR filetype:csv OR filetype:xls)',
-    "Docker / K8s Leaks": 'filetype:yml OR filetype:yaml ("docker-compose" OR "kubernetes") (password OR secret OR token) OR filetype:env "DOCKER" OR "KUBE"',
-    "Jenkins Console Outputs": 'inurl:"/job/" (filetype:txt OR filetype:log) "consoleOutput" OR "password"',
-    "SSH Key Finder": 'filetype:pem OR filetype:key "BEGIN RSA PRIVATE KEY" OR "BEGIN OPENSSH PRIVATE KEY" OR "BEGIN EC PRIVATE KEY" OR filetype:txt "PRIVATE KEY"',
-    "Adobe PDF Admin Leaks": 'filetype:pdf ("password" OR "admin" OR "confidential" OR "credentials") OR filetype:xls ("password" OR "username" OR "email") OR filetype:xlsx ("password" OR "username") OR filetype:doc ("password" OR "confidential") OR filetype:docx ("password" OR "credentials")',
-    "Broad SQL & File Sweep": 'filetype:txt OR filetype:csv OR filetype:xls OR filetype:sql OR filetype:log OR filetype:bak OR filetype:env ("password" OR "username" OR "email" OR "api_key" OR "secret" OR "UNION SELECT")',
+    
+    "Exposed Credentials (.env & Secrets)": 'filetype:env "DB_PASSWORD" OR "JWT_SECRET" OR "API_KEY" OR "SECRET_KEY" OR "AWS_ACCESS_KEY_ID" OR "STRIPE_SECRET" OR "BEARER_TOKEN"',
+    
+    "Database & SQL Dumps (Deep)": 'filetype:sql "INSERT INTO" OR "SELECT * FROM" OR "mysql.user" OR "pg_shadow" OR "sqlite_master" OR "UNION SELECT" OR "information_schema" OR "IDENTIFIED BY"',
+    
+    "Exposed Config & App Settings": 'filetype:cfg OR filetype:ini OR filetype:conf OR filetype:config OR filetype:json ("password=" OR "api_key=" OR "secret=" OR "database_url")',
+    
+    "Multi-Cloud Object Storage (S3, Azure, GCP)": 'site:s3.amazonaws.com OR site:blob.core.windows.net OR site:googleapis.com OR site:digitaloceanspaces.com "index of /" OR filetype:env OR filetype:sql',
+    
+    "Public Git Repos & Version Control": 'inurl:"/.git" "index of /" OR inurl:".git/config" OR inurl:".git/HEAD" OR inurl:".svn" OR inurl:".hg"',
+    
+    "Vulnerable File Upload Directories": 'inurl:/wp-content/uploads/ OR inurl:/uploads/ OR inurl:/storage/ OR inurl:/media/ (filetype:txt OR filetype:bak OR filetype:sql OR filetype:env OR filetype:log)',
+    
+    "Docker, K8s & Terraform State Leaks": 'filetype:yml OR filetype:yaml OR filetype:tfstate ("docker-compose" OR "kubernetes" OR "terraform" OR "aws_instance") (password OR secret OR token OR access_key)',
+    
+    "CI/CD & Jenkins Console Logs": 'inurl:"/job/" OR inurl:"/jenkins/" OR inurl:"/gitlab/" (filetype:txt OR filetype:log) ("consoleOutput" OR "password" OR "BUILD_FAILURE" OR "token")',
+    
+    "SSH, TLS & Cryptographic Private Keys": 'filetype:pem OR filetype:key OR filetype:crt OR filetype:p12 ("BEGIN RSA PRIVATE KEY" OR "BEGIN OPENSSH PRIVATE KEY" OR "BEGIN PRIVATE KEY" OR "PRIVATE KEY")',
+    
+    "Enterprise Document Admin Leaks": 'filetype:pdf OR filetype:docx OR filetype:xlsx OR filetype:pptx ("confidential" OR "internal use only" OR "password" OR "credentials" OR "network diagram")',
+    
+    "OAuth, JWT & API Bearer Tokens": 'filetype:json OR filetype:txt ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" OR "Bearer eyJ" OR "oauth_token" OR "client_secret")',
+    
+    "Financial Data, Ledger & Card Records": 'filetype:csv OR filetype:txt OR filetype:sql ("cvv" OR "exp_date" OR "card_number" OR "credit_card" OR "billing_address" OR "track1" OR "track2" OR "fullz")',
+    
+    "Internal Dashboard & Grafana/Prometheus Leaks": 'intitle:"Grafana" OR intitle:"Prometheus Time Series" OR intitle:"Kibana" OR intitle:"RabbitMQ Management" "Sign in" OR "Overview"',
+    
+    "Broad SQL, Backup & Financial Sweep": 'filetype:txt OR filetype:csv OR filetype:sql OR filetype:log OR filetype:bak OR filetype:env ("password" OR "username" OR "email" OR "api_key" OR "secret" OR "cvv" OR "card_number" OR "UNION SELECT")',
 }
 
 QUERY_ROTATIONS = [
     None,
+    # --- Standard File/Credential Sweeps ---
     'filetype:txt "password" OR "username" OR "email"',
     'filetype:sql "INSERT INTO" OR "SELECT" OR "password"',
     'filetype:csv "email" OR "password" OR "phone"',
@@ -40,10 +58,36 @@ QUERY_ROTATIONS = [
     'filetype:pdf "password" OR "confidential" OR "credentials"',
     'filetype:log "password" OR "pwd=" OR "login" OR "error"',
     'filetype:env OR filetype:yml OR filetype:yaml "SECRET" OR "PASSWORD"',
-    'inurl:backup (filetype:sql OR filetype:zip OR filetype:tar OR filetype:txt)',
-    'intitle:"index of" (password OR credentials OR backup OR sql)',
-    'site:github.com ("DB_PASSWORD" OR "JWT_SECRET" OR "API_KEY" OR "UNION SELECT")',
-    'site:pastebin.com OR site:ghostbin.com ("password" OR "api_key" OR "sql")',
+    
+    # --- Advanced SQL & Database Dumps ---
+    'filetype:sql "mysql_query" OR "pg_connect" OR "sqlite_master" OR "CREATE TABLE"',
+    'filetype:sql "UNION SELECT" OR "CONCAT(" OR "information_schema" OR "table_name"',
+    'filetype:bak OR filetype:sql OR filetype:tar "db_password" OR "db_user" OR "db_name"',
+    'filetype:sql OR filetype:txt "admin" OR "administrator" "password" OR "hash"',
+    'inurl:dump OR inurl:backup OR inurl:sql (filetype:sql OR filetype:txt OR filetype:gz)',
+    
+    # --- Cloud Storage & S3 Bucket Leaks ---
+    'site:s3.amazonaws.com OR site:blob.core.windows.net OR site:googleapis.com "index of" OR "passwd" OR "config"',
+    'site:s3.amazonaws.com (filetype:env OR filetype:json OR filetype:sql OR filetype:yaml)',
+    'site:digitaloceanspaces.com OR site:backblazeb2.com ("secret" OR "key" OR "password")',
+    
+    # --- Git, Source Code & Repository Exploits ---
+    'inurl:".git/config" OR inurl:".git/HEAD" OR inurl:"/.git/index"',
+    'site:github.com OR site:gitlab.com ("DB_PASSWORD" OR "JWT_SECRET" OR "API_KEY" OR "UNION SELECT" OR "STRIPE_KEY")',
+    'site:gist.github.com ("password=" OR "api_key=" OR "secret=" OR "bearer ")',
+    'site:pastebin.com OR site:ghostbin.com OR site:controlc.com ("password" OR "api_key" OR "sql" OR "authorization:")',
+    
+    # --- Configuration, Secrets & Environment Leaks ---
+    'intitle:"index of" / "wp-config.php" OR "configuration.php" OR ".env" OR "settings.py"',
+    'filetype:json OR filetype:cfg OR filetype:ini ("api_key" OR "secret_key" OR "aws_access_key_id")',
+    'inurl:config OR inurl:settings OR inurl:setup (filetype:xml OR filetype:json OR filetype:yml)',
+    'filetype:pem OR filetype:key OR filetype:crt ("BEGIN PRIVATE KEY" OR "BEGIN RSA PRIVATE KEY")',
+    
+    # --- Admin Panels, Logs & Console Outputs ---
+    'inurl:"/jenkins/" OR inurl:"/hudson/" "consoleOutput" OR "password"',
+    'inurl:"/phpmyadmin/" OR inurl:"/dbadmin/" OR inurl:"/sql/" intitle:"phpMyAdmin"',
+    'filetype:log "Failed password for" OR "Invalid user" OR "authentication failure"',
+    'intitle:"index of /" "id_rsa" OR "id_dsa" OR ".ssh/"',
 ]
 
 USER_AGENTS = [
