@@ -541,18 +541,22 @@ if not has_display and "--gui" not in sys.argv:
     def py_colored(text, color_code):
         return f"\033[1;{color_code}m{text}\033[0m"
 
-        def print_banner():
+            def print_banner():
         banner = r"""
-  ___ ___ ___ ___ _____ ___ ___  ___  _  _____ ___ 
- / __| _ \ __| __| __| _ \ _ \/ _ \| |/ / __| _ \
- \__ \  _/ _|| _|| _||   /   / (_) | ' <| _||   /
- |___/_| |___|_| |___|_|_|_|_\\___/|_|\_\___|_|_\\
-"""
+███████╗██████╗ ███████╗ ██████╗████████╗███████╗██████╗
+██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔════╝██╔══██╗
+███████╗██████╔╝█████╗  ██║        ██║   █████╗  ██║  ██║
+╚════██║██╔═══╝ ██╔══╝  ██║        ██║   ██╔══╝  ██║  ██║
+███████║██║     ███████╗╚██████╗   ██║   ███████╗██████╔╝
+╚══════╝╚═╝     ╚══════╝╚═════╝   ╚═╝   ╚══════╝╚══════╝
+        """
+        scanner = "s c a n n e r"
         print(py_colored(banner, "35"))
-        print(py_colored(" " + "═" * 45, "36"))
-        print(py_colored(" [::] SYSTEM: SPECTERDORKER v3.2 // MOBILE CORE", "32"))
-        print(py_colored(" [::] ENVIRONMENT: iSH Alpine Linux (Hardened)", "33"))
-        print(py_colored(" " + "═" * 45 + "\n", "36"))
+        print(py_colored(scanner, "36"))
+        print(py_colored("═" * 65, "35"))
+        print(py_colored("  [::] SPECTERDORKER v3.2 // MOBILE CORE", "32"))
+        print(py_colored("  [::] ENVIRONMENT: iSH Alpine Linux", "33"))
+        print(py_colored("═" * 65 + "\n", "35"))
 
     def run_cli():
         if not check_dependencies():
