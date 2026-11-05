@@ -11,11 +11,11 @@ ctk.set_default_color_theme("dark-blue")
 
 ACE_PURPLE = "#A370F7"
 
-class AceDorker(ctk.CTk):
+class SpecterDorker(ctk.CTk):
     def __init__(self):
         super().__init__()
         
-        self.title("⚡ ACEDORKER v2.0 // The Cyber Intelligence Core")
+        self.title("⚡ SPECTERDORKER v2.0 // The Cyber Intelligence Core")
         self.geometry("950x730")
         self.minsize(800, 650)
         
@@ -47,7 +47,7 @@ class AceDorker(ctk.CTk):
         
         self.title_label = ctk.CTkLabel(
             self, 
-            text=">_ ACEDORKER v2.0", 
+            text=">_ SPECTERDORKER v2.0", 
             font=ctk.CTkFont(family="Courier New", size=26, weight="bold"),
             text_color="#1A1A1A"
         )
@@ -290,5 +290,5 @@ class AceDorker(ctk.CTk):
         self.scan_btn.configure(state="normal", text="DEPLOY INTELLIGENCE PING")
 
 if __name__ == "__main__":
-    app = AceDorker()
+    app = SpecterDorker()
     app.mainloop()
