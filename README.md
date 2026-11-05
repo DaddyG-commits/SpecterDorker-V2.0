@@ -1,5 +1,5 @@
-⚡ ACEDORKER v2.0 // The Cyber Intelligence Core
-ACEDORKER v2.0 is a modern desktop utility designed to streamline Open Source Intelligence (OSINT) gathering and defensive surface auditing. Built using ⁠customtkinter⁠, it offers an intuitive graphical dashboard for constructing and launching targeted Google search operator queries to identify publicly exposed assets, configuration leaks, and sensitive files.
+⚡ SPECTERDOCKER v2.0 // The Cyber Intelligence Core
+SPECTERDOCKER v2.0 is a modern desktop utility designed to streamline Open Source Intelligence (OSINT) gathering and defensive surface auditing. Built using ⁠customtkinter⁠, it offers an intuitive graphical dashboard for constructing and launching targeted Google search operator queries to identify publicly exposed assets, configuration leaks, and sensitive files.
 ✨ Features
 ￼ 🎯 Targeted Domain & IP Auditing: Focus search vectors on a specific domain (⁠example.com⁠) or IPv4 address.
 ￼ 📚 Pre-configured Query Matrix: Includes quick-launch queries for common operational risks:
