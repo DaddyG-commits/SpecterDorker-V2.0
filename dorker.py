@@ -82,7 +82,7 @@ DORK_MATRIX = {
     "Database Dumps & SQL Inserter Logs": 'ext:sql OR ext:log ("INSERT INTO" OR "SELECT * FROM" OR "mysql_query" OR "identified by")',
     "SSH, Private Keys & Auth Certificates": 'ext:pem OR ext:key OR ext:pub ("BEGIN RSA PRIVATE KEY" OR "BEGIN OPENSSH PRIVATE KEY" OR "id_rsa")',
     "Financial Data, Ledger & Card Records": 'filetype:csv OR filetype:txt OR filetype:sql ("cvv" OR "exp_date" OR "card_number" OR "credit_card")',
-    "Broad Plaintext Credential Sweep": 'filetype:txt OR filetype:csv OR filetype:sql ("password" OR "passwd" OR "pwd" OR "username" OR "@gmail.com")',
+    "Broad Plaintext Credential Sweep": 'filetype:txt OR filetype:cvs OR filetype:pdf OR filetype:xls ("password" OR "passwd" OR "pwd" OR "username" OR "@gmail.com")',
 }
 
 # --- REAL-TIME THREAD-SAFE LOGGER ---
