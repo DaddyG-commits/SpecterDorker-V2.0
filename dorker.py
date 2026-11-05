@@ -155,7 +155,7 @@ def generate_reports(query, links, emails, records):
 <html>
 <head>
     <meta charset="utf-8">
-    <title>SpecterDorker v3.1 Professional Assessment Report</title>
+    <title>SpecterDorker v3.2 Professional Assessment Report</title>
     <style>
         body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 40px; }}
         h1 {{ color: #a370f7; }}
@@ -170,7 +170,7 @@ def generate_reports(query, links, emails, records):
     </style>
 </head>
 <body>
-    <h1>⚡ SPECTERDORKER v3.1 // Professional Security Report</h1>
+    <h1>⚡ SPECTERDORKER v3.2 // Professional Security Report</h1>
     <div class="card">
         <h3>Executive Summary</h3>
         <p><strong>Query:</strong> {query}</p>
@@ -333,7 +333,6 @@ def parse_pdf_content(content_bytes, source_url=""):
     return emails, records
 
 def resolve_and_verify_ip(url):
-    """Resolves hostname and verifies all associated IPs are safe from SSRF/private ranges."""
     try:
         parsed = urllib.parse.urlparse(url)
         if parsed.scheme not in ('http', 'https'):
@@ -369,7 +368,7 @@ def safe_fetch(target, headers):
         session.mount("http://", adapter)
         session.mount("https://", adapter)
 
-        with session.get(target, headers=headers, timeout=6, stream=True, allow_redirects=False) as resp:
+        with session.get(target, headers=headers, timeout=8, stream=True, allow_redirects=False) as resp:
             if resp.status_code != 200:
                 return resp.status_code, None
             
@@ -385,17 +384,20 @@ def safe_fetch(target, headers):
 def harvest_google(query, headers):
     links = []
     try:
-        url = f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}"
+        url = f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}&hl=en&gl=us&num=30"
         status, content = safe_fetch(url, headers)
         if status == 200 and content:
             soup = BeautifulSoup(content.decode('utf-8', errors='ignore'), 'html.parser')
             for a in soup.find_all('a', href=True):
                 href = a['href']
-                if href.startswith('/url?q='):
-                    real_url = href.split('/url?q=')[1].split('&')[0]
-                    real_url = urllib.parse.unquote(real_url)
-                    if real_url.startswith('http') and 'google.com' not in real_url and real_url not in links:
-                        links.append(real_url)
+                if '/url?q=' in href:
+                    try:
+                        real_url = href.split('/url?q=')[1].split('&')[0]
+                        real_url = urllib.parse.unquote(real_url)
+                        if real_url.startswith('http') and 'google.com' not in real_url and real_url not in links:
+                            links.append(real_url)
+                    except Exception:
+                        continue
     except Exception:
         pass
     return links
@@ -412,8 +414,11 @@ def harvest_duckduckgo(query, headers):
                 if link_tag and link_tag.get('href'):
                     link = link_tag.get('href')
                     if '//duckduckgo.com/l/?uddg=' in link:
-                        parsed_link = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
-                        link = parsed_link.get('uddg', [link])[0]
+                        try:
+                            parsed_link = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
+                            link = parsed_link.get('uddg', [link])[0]
+                        except Exception:
+                            pass
                     if link.startswith('http') and link not in links:
                         links.append(link)
     except Exception:
@@ -421,7 +426,7 @@ def harvest_duckduckgo(query, headers):
     return links
 
 # ---------------------------------------------------------
-# INTELLIGENCE ENGINE WITH CORRECTED METRICS & STOP FLAG
+# INTELLIGENCE ENGINE WITH WIRESHARK REAL-TIME STREAMING
 # ---------------------------------------------------------
 def execute_intelligence_engine(final_dork, log_callback=None, telemetry_callback=None, stop_event=None):
     start_time = time.time()
@@ -429,9 +434,10 @@ def execute_intelligence_engine(final_dork, log_callback=None, telemetry_callbac
         log_callback(f"[*] Initializing simultaneous multi-engine harvest (Google + DuckDuckGo)...")
     
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.5"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://www.google.com/"
     }
     
     discovered_links = []
@@ -452,7 +458,7 @@ def execute_intelligence_engine(final_dork, log_callback=None, telemetry_callbac
                 discovered_links.append(l)
 
     total_discovered = len(discovered_links)
-    crawl_queue = discovered_links[:15]  # Capped crawl pool
+    crawl_queue = discovered_links[:15]  
     total_queued = len(crawl_queue)
 
     if log_callback:
@@ -530,26 +536,23 @@ def execute_intelligence_engine(final_dork, log_callback=None, telemetry_callbac
 
 if not has_display and "--gui" not in sys.argv:
     # ---------------------------------------------------------
-    # HEADLESS CLI MODE
+    # HEADLESS CLI MODE WITH YOUR ELITE BANNER
     # ---------------------------------------------------------
     def py_colored(text, color_code):
         return f"\033[1;{color_code}m{text}\033[0m"
 
-    def print_banner():
+        def print_banner():
         banner = r"""
-███████╗██████╗ ███████╗ ██████╗████████╗███████╗██████╗  ██████╗ ██████╗ ██╗  ██╗███████╗██████╗ 
-██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔════╝██╔══██╗██╔═══██╗██╔══██╗██║ ██╔╝██╔════╝██╔══██╗
-███████╗██████╔╝█████╗  ██║        ██║   █████╗  ██║  ██║██║   ██║██████╔╝█████╔╝ █████╗  ██████╔╝
-╚════██║██╔═══╝ ██╔══╝  ██║        ██║   ██╔══╝  ██║  ██║██║   ██║██╔══██╗██╔═██╗ ██╔══╝  ██╔══██╗
-███████║██║     ███████╗╚██████╗   ██║   ███████╗██████╔╝╚██████╔╝██║  ██║██║  ██╗███████╗██║  ██║
-╚══════╝╚═╝     ╚══════╝╚═════╝   ╚═╝   ╚══════╝╚══════╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+  ___ ___ ___ ___ _____ ___ ___  ___  _  _____ ___ 
+ / __| _ \ __| __| __| _ \ _ \/ _ \| |/ / __| _ \
+ \__ \  _/ _|| _|| _||   /   / (_) | ' <| _||   /
+ |___/_| |___|_| |___|_|_|_|_\\___/|_|\_\___|_|_\\
 """
         print(py_colored(banner, "35"))
-        print(py_colored(" " + "═" * 69, "36"))
-        print(py_colored(" [::] SYSTEM: SPECTERDORKER v3.1 // HARDENED ENTERPRISE CORE", "32"))
-        print(py_colored(" [::] ENVIRONMENT: iSH Mobile Terminal (Alpine Linux Hardened)", "33"))
-        print(py_colored(" [::] PROTOCOL: Safe IP Pinned Adapter + Accurate Telemetry", "32"))
-        print(py_colored(" " + "═" * 69 + "\n", "36"))
+        print(py_colored(" " + "═" * 45, "36"))
+        print(py_colored(" [::] SYSTEM: SPECTERDORKER v3.2 // MOBILE CORE", "32"))
+        print(py_colored(" [::] ENVIRONMENT: iSH Alpine Linux (Hardened)", "33"))
+        print(py_colored(" " + "═" * 45 + "\n", "36"))
 
     def run_cli():
         if not check_dependencies():
@@ -606,7 +609,7 @@ if not has_display and "--gui" not in sys.argv:
 
 else:
     # ---------------------------------------------------------
-    # DESKTOP GUI MODE WITH ACCURATE TELEMETRY & STOP BUTTON
+    # DESKTOP GUI MODE
     # ---------------------------------------------------------
     import tkinter as tk
     import customtkinter as ctk
@@ -622,7 +625,7 @@ else:
             super().__init__()
             if not check_dependencies():
                 sys.exit(1)
-            self.title("⚡ SPECTERDORKER v3.1 // Hardened Enterprise Intelligence Core")
+            self.title("⚡ SPECTERDORKER v3.2 // Hardened Enterprise Intelligence Core")
             self.geometry("1050x820")
             self.minsize(850, 700)
             self.dork_matrix = DORK_MATRIX
@@ -638,7 +641,7 @@ else:
         def setup_ui(self):
             self.grid_columnconfigure(0, weight=1)
             self.grid_rowconfigure(2, weight=1)
-            self.title_label = ctk.CTkLabel(self, text=">_ SPECTERDORKER v3.1", font=ctk.CTkFont(family="Courier New", size=26, weight="bold"), text_color="#1A1A1A")
+            self.title_label = ctk.CTkLabel(self, text=">_ SPECTERDORKER v3.2", font=ctk.CTkFont(family="Courier New", size=26, weight="bold"), text_color="#1A1A1A")
             self.title_label.grid(row=0, column=0, pady=(15, 2), sticky="ew")
             self.subtitle_label = ctk.CTkLabel(self, text="Enterprise OSINT & Hardened Reconnaissance Core", font=ctk.CTkFont(family="Courier New", size=13, slant="italic"), text_color="gray")
             self.subtitle_label.grid(row=1, column=0, pady=(0, 10), sticky="ew")
@@ -648,7 +651,6 @@ else:
             self.main_frame.grid_columnconfigure(0, weight=1)
             self.main_frame.grid_rowconfigure(3, weight=1)
             
-            # Control Panel
             self.control_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
             self.control_frame.grid(row=0, column=0, padx=15, pady=10, sticky="ew")
             self.control_frame.grid_columnconfigure(0, weight=3)
@@ -674,7 +676,6 @@ else:
             self.stop_btn = ctk.CTkButton(self.control_frame, text="STOP", font=ctk.CTkFont(size=12, weight="bold"), command=self.stop_scan, height=32, border_width=2, border_color="#FF4C4C", fg_color="#1A1A1A", hover_color="#7F1D1D", text_color="#FF4C4C", state="disabled")
             self.stop_btn.grid(row=1, column=3, padx=5, pady=(0, 5), sticky="ew")
 
-            # Real-Time Accurate Telemetry Dashboard
             self.telemetry_frame = ctk.CTkFrame(self.main_frame, fg_color="#161e29", corner_radius=6)
             self.telemetry_frame.grid(row=1, column=0, padx=15, pady=(0, 10), sticky="ew")
             self.telemetry_labels = {}
@@ -813,4 +814,3 @@ else:
     if __name__ == "__main__":
         app = SpecterDorker()
         app.mainloop()
-        
