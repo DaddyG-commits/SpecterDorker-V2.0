@@ -357,6 +357,15 @@ def resolve_and_verify_ip(url):
         return None, None
 
 def safe_fetch(target, headers):
+    # Allow unhindered TLS requests for search engines to prevent SSL handshake drops
+    if any(domain in target for domain in ["google.com", "duckduckgo.com"]):
+        try:
+            resp = requests.get(target, headers=headers, timeout=8, allow_redirects=True)
+            return resp.status_code, resp.content
+        except Exception:
+            return 500, None
+
+    # Strict pinned IP routing for crawled target nodes
     hostname, safe_ip = resolve_and_verify_ip(target)
     if not hostname or not safe_ip:
         return 403, None
@@ -536,27 +545,23 @@ def execute_intelligence_engine(final_dork, log_callback=None, telemetry_callbac
 
 if not has_display and "--gui" not in sys.argv:
     # ---------------------------------------------------------
-    # HEADLESS CLI MODE WITH YOUR ELITE BANNER
+    # HEADLESS CLI MODE WITH COMPACT MOBILE BANNER
     # ---------------------------------------------------------
     def py_colored(text, color_code):
         return f"\033[1;{color_code}m{text}\033[0m"
 
-            def print_banner():
+    def print_banner():
         banner = r"""
-███████╗██████╗ ███████╗ ██████╗████████╗███████╗██████╗
-██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔════╝██╔══██╗
-███████╗██████╔╝█████╗  ██║        ██║   █████╗  ██║  ██║
-╚════██║██╔═══╝ ██╔══╝  ██║        ██║   ██╔══╝  ██║  ██║
-███████║██║     ███████╗╚██████╗   ██║   ███████╗██████╔╝
-╚══════╝╚═╝     ╚══════╝╚═════╝   ╚═╝   ╚══════╝╚══════╝
-        """
-        scanner = "s c a n n e r"
+  ___ ___ ___ ___ _____ ___ ___  ___  _  _____ ___ 
+ / __| _ \ __| __| __| _ \ _ \/ _ \| |/ / __| _ \
+ \__ \  _/ _|| _|| _||   /   / (_) | ' <| _||   /
+ |___/_| |___|_| |___|_|_|_|_\\___/|_|\_\___|_|_\\
+"""
         print(py_colored(banner, "35"))
-        print(py_colored(scanner, "36"))
-        print(py_colored("═" * 65, "35"))
-        print(py_colored("  [::] SPECTERDORKER v3.2 // MOBILE CORE", "32"))
-        print(py_colored("  [::] ENVIRONMENT: iSH Alpine Linux", "33"))
-        print(py_colored("═" * 65 + "\n", "35"))
+        print(py_colored(" " + "═" * 45, "36"))
+        print(py_colored(" [::] SYSTEM: SPECTERDORKER v3.2 // MOBILE CORE", "32"))
+        print(py_colored(" [::] ENVIRONMENT: iSH Alpine Linux (Hardened)", "33"))
+        print(py_colored(" " + "═" * 45 + "\n", "36"))
 
     def run_cli():
         if not check_dependencies():
@@ -818,3 +823,4 @@ else:
     if __name__ == "__main__":
         app = SpecterDorker()
         app.mainloop()
+
