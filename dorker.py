@@ -535,22 +535,21 @@ if not has_display and "--gui" not in sys.argv:
     def py_colored(text, color_code):
         return f"\033[1;{color_code}m{text}\033[0m"
 
-    def print_banner():
-    banner = r"""
+        def print_banner():
+        banner = r"""
 ███████╗██████╗ ███████╗ ██████╗████████╗███████╗██████╗  ██████╗ ██████╗ ██╗  ██╗███████╗██████╗ 
 ██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔════╝██╔══██╗██╔═══██╗██╔══██╗██║ ██╔╝██╔════╝██╔══██╗
 ███████╗██████╔╝█████╗  ██║        ██║   █████╗  ██║  ██║██║   ██║██████╔╝█████╔╝ █████╗  ██████╔╝
 ╚════██║██╔═══╝ ██╔══╝  ██║        ██║   ██╔══╝  ██║  ██║██║   ██║██╔══██╗██╔═██╗ ██╔══╝  ██╔══██╗
 ███████║██║     ███████╗╚██████╗   ██║   ███████╗██████╔╝╚██████╔╝██║  ██║██║  ██╗███████╗██║  ██║
-╚══════╝╚═╝     ╚══════╝ ╚═════╝   ╚═╝   ╚══════╝╚═════╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+╚══════╝╚═╝     ╚══════╝╚═════╝   ╚═╝   ╚══════╝╚══════╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
 """
-    print(py_colored(banner, "35"))
-    print(py_colored(" " + "═" * 69, "36"))
-    print(py_colored(" [::] SYSTEM: SPECTERDORKER v2.0 // ADVANCED OSINT & RECON CORE", "32"))
-    print(py_colored(" [::] ENVIRONMENT: iSH Mobile Terminal (Alpine Linux Hardened)", "33"))
-    print(py_colored(" [::] PROTOCOL: Dual-Engine Simultaneous Harvesting + Deep Parser", "32"))
-    print(py_colored(" " + "═" * 69 + "\n", "36"))
-
+        print(py_colored(banner, "35"))
+        print(py_colored(" " + "═" * 69, "36"))
+        print(py_colored(" [::] SYSTEM: SPECTERDORKER v3.1 // HARDENED ENTERPRISE CORE", "32"))
+        print(py_colored(" [::] ENVIRONMENT: iSH Mobile Terminal (Alpine Linux Hardened)", "33"))
+        print(py_colored(" [::] PROTOCOL: Safe IP Pinned Adapter + Accurate Telemetry", "32"))
+        print(py_colored(" " + "═" * 69 + "\n", "36"))
 
     def run_cli():
         if not check_dependencies():
