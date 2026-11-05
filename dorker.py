@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+ #!/usr/bin/env python3
 """
 SPECTERSCAN v3.0 — Elite Multi-Engine OSINT & Recon Engine (Superseded & Optimized).
 Author / Maintainer: DaddyG
@@ -183,7 +183,7 @@ def validate_url(url, target_domain):
     except Exception:
         return None
 
-# --- HYBRID MULTI-ENGINE HARVESTER (Bypasses Blocks via Lite Endpoints & Format Variations) ---
+# --- HYBRID MULTI-ENGINE HARVESTER ---
 def generate_format_variations(dork):
     variations = [dork]
     if "filetype:" not in dork.lower() and "ext:" not in dork.lower():
@@ -236,7 +236,8 @@ def extract_deep_intelligence(text, url):
             if e not in emails: emails.append(e)
 
     phones = [m for m in re.findall(r'\b\+?\d{10,15}\b', text_str) if len(m) >= 10]
-        usernames = re.findall(
+    
+    usernames = re.findall(
         r"""(?i)\b(?:username|login|uid)\s*[:=]\s*['"]?([^\s,;'"<>]{2,50})['"]?""",
         text_str
     )
@@ -291,7 +292,6 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
     
     logger.log(c(f"[*] BOOTING SpecterDorker v3.0 Multi-Engine Recon Sweep", T.CYAN))
     
-    # Concurrent Multi-Engine Harvesting (DuckDuckGo Lite + Bing + Yahoo)
     with concurrent.futures.ThreadPoolExecutor(max_workers=SEARCH_WORKERS) as executor:
         f1 = executor.submit(harvest_duckduckgo_lite, final_dork, logger)
         f2 = executor.submit(harvest_bing, final_dork, logger)
@@ -302,7 +302,6 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
 
     logger.log(c(f"[+] Total unique URLs discovered: {len(discovered_urls)}", T.GREEN))
 
-    # Validation and Crawling
     validated = [validate_url(u, target_domain) for u in discovered_urls]
     crawl_queue = [u for u in validated if u][:MAX_CRAWL_URLS]
     
@@ -361,3 +360,4 @@ def run_cli():
 
 if __name__ == "__main__":
     run_cli()
+
