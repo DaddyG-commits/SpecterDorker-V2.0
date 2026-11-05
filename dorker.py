@@ -236,7 +236,9 @@ def extract_deep_intelligence(text, url):
             if e not in emails: emails.append(e)
 
     phones = [m for m in re.findall(r'\b\+?\d{10,15}\b', text_str) if len(m) >= 10]
-    usernames = re.findall(r'(?i)\b(?:username|login|uid)\s*[:=]\s*[\'"]?([^\s,\;'"]{2,50})[\'"]?', text_str)
+    usernames = re.findall(
+    r"""(?i)\b(?:username|login|uid)\s*[:=]\s*['"]?([^\s,;'"<>]{2,50})['"]?""",
+    text_str
     passwords = re.findall(r'(?i)\b(?:password|passwd|pwd|secret|api_key|jwt_secret)\s*[:=]\s*[\'"]?([^\s,\;'"]{3,100})[\'"]?', text_str)
     
     env_hits = []
