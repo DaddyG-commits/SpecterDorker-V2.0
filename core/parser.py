@@ -83,7 +83,6 @@ def extract_and_normalize_links(html_text, exclude_domains, target_domain=None):
 def generate_format_variations(dork):
     variations = [dork]
     if "filetype:" not in dork.lower() and "ext:" not in dork.lower():
-        # Broaden variation types to catch text, sheets, and logs automatically
         for ext in ["filetype:env", "filetype:sql", "filetype:txt", "filetype:xls", "filetype:log"]:
             variations.append(f"{dork} {ext}")
     return variations[:4]
@@ -138,3 +137,35 @@ def harvest_yahoo(dork, target_domain, logger):
     session.close()
     logger.log(f"    · Yahoo harvested {len(discovered)} link(s)")
     return discovered
+
+def safe_fetch(url, target_domain=None):
+    session = get_thread_session()
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        if target_domain and parsed.hostname != target_domain and not parsed.hostname.endswith("." + target_domain):
+            session.close()
+            return None, None, None
+        
+        resp = execute_request_with_resilience(
+            session, "GET", url,
+            headers=get_random_headers(url), stream=True, allow_redirects=True, verify=True
+        )
+        if not resp or resp.status_code != 200:
+            if resp: resp.close()
+            session.close()
+            return None, None, None
+            
+        content = bytearray()
+        for chunk in resp.iter_content(65536):
+            content.extend(chunk)
+            if len(content) > (6 * 1024 * 1024):
+                break
+        
+        headers = dict(resp.headers)
+        status = resp.status_code
+        resp.close()
+        session.close()
+        return bytes(content), headers, status
+    except Exception:
+        session.close()
+        return None, None, None
