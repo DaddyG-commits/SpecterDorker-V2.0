@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from datetime import datetime, timezone
 
-DB_FILE = "specterscan_v3_history.db"
+DB_FILE = "specterdorker_v3_history.db"
 
 class ScanDatabase:
     def __init__(self, path=DB_FILE):
