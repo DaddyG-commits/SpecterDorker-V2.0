@@ -16,10 +16,10 @@ class LootManager:
     @classmethod
     def salvage_and_export_loot(cls, scan_id, target_domain, intel_collection):
         cls.initialize_loot_folders()
-        domain_tag = target_domain.replace(".", "_") if target_domain else "global_discovery"
+        domain_tag = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in (target_domain or "global_discovery"))
         base_path = os.path.join(cls.LOOT_DIR, f"loot_{domain_tag}_{scan_id}")
 
-        # Extract comprehensive red team vectors
+        # Extract comprehensive red team vectors with safe defaults
         usernames = intel_collection.get("usernames", [])
         passwords = intel_collection.get("passwords", [])
         emails = intel_collection.get("emails", [])
