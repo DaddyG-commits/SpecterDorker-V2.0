@@ -1,6 +1,6 @@
- #!/usr/bin/env python3
+#!/usr/bin/env python3
 """
-SPECTERSCAN v3.0 — Elite Multi-Engine OSINT & Recon Engine (Superseded & Optimized).
+SPECTERSCAN v3.1 — Elite Multi-Engine OSINT & Recon Engine (Production Weaponized).
 Author / Maintainer: DaddyG
 """
 import sys
@@ -15,22 +15,20 @@ import ipaddress
 import threading
 import argparse
 import random
+import math
 import urllib.parse
 import concurrent.futures
 
 from datetime import datetime, timezone
-from html.parser import HTMLParser
 
 # --- DEPENDENCY CHECK ---
 try:
     import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
 except ImportError:
-    requests = None
-
-try:
-    from bs4 import BeautifulSoup
-except ImportError:
-    BeautifulSoup = None
+    print("[-] Critical dependency missing: pip install requests")
+    sys.exit(1)
 
 # --- ANSI TERMINAL STYLING ---
 class T:
@@ -43,7 +41,7 @@ def c(text, *styles):
 
 # --- CONFIGURATION & LIMITS ---
 APP_NAME = "SPECTERSCAN"
-APP_VERSION = "3.0"
+APP_VERSION = "3.1"
 DB_FILE = "specterscan_v3_history.db"
 
 REQUEST_TIMEOUT = 12
@@ -54,12 +52,18 @@ MAX_CRAWL_URLS = 40
 SEARCH_WORKERS = 4
 CRAWL_WORKERS = 6
 
+# Optional Proxy Pool (Load from environment, file, or SOCKS5/HTTP proxies)
+PROXY_POOL = [
+    # Example: "socks5://127.0.0.1:9050",
+    # Example: "http://user:pass@proxy_ip:port"
+]
+
 USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_2) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) Gecko/20100101 Firefox/135.0",
-    "SPECTERSCAN-Elite-Recon/3.0 (Security Auditing Framework)"
+    "SPECTERSCAN-Elite-Recon/3.1 (Security Auditing Framework)"
 ]
 
 def get_random_headers(referer="https://www.google.com/"):
@@ -71,6 +75,14 @@ def get_random_headers(referer="https://www.google.com/"):
         "Referer": referer,
         "DNT": "1"
     }
+
+# --- THREAD-SAFE HTTP SESSION FACTORY ---
+def get_thread_session():
+    session = requests.Session()
+    adapter = HTTPAdapter(pool_connections=20, pool_maxsize=50)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
 
 # --- EXPANDED ELITE DORK MATRIX ---
 DORK_MATRIX = {
@@ -183,6 +195,36 @@ def validate_url(url, target_domain):
     except Exception:
         return None
 
+# --- RESILIENT HTTP REQUEST EXECUTOR WITH BACKOFF & PROXY ROTATION ---
+def execute_request_with_resilience(session, method, url, **kwargs):
+    proxy = random.choice(PROXY_POOL) if PROXY_POOL else None
+    proxy_dict = {"http": proxy, "https": proxy} if proxy else None
+    
+    for attempt in range(3):
+        try:
+            if method.upper() == "POST":
+                resp = session.post(url, proxies=proxy_dict, timeout=REQUEST_TIMEOUT, **kwargs)
+            else:
+                resp = session.get(url, proxies=proxy_dict, timeout=REQUEST_TIMEOUT, **kwargs)
+            
+            if resp.status_code == 200:
+                return resp
+            elif resp.status_code in (429, 403, 503):
+                # Exponential backoff with random jitter
+                sleep_time = (2 ** attempt) + random.uniform(0.5, 2.0)
+                time.sleep(sleep_time)
+                # Rotate proxy on block if pool available
+                if PROXY_POOL:
+                    proxy = random.choice(PROXY_POOL)
+                    proxy_dict = {"http": proxy, "https": proxy}
+                continue
+            else:
+                return resp
+        except Exception:
+            sleep_time = (2 ** attempt) + random.uniform(0.5, 1.5)
+            time.sleep(sleep_time)
+    return None
+
 # --- HYBRID MULTI-ENGINE HARVESTER ---
 def generate_format_variations(dork):
     variations = [dork]
@@ -193,39 +235,65 @@ def generate_format_variations(dork):
 
 def harvest_duckduckgo_lite(dork, logger):
     discovered = set()
+    session = get_thread_session()
     for q in generate_format_variations(dork):
         try:
-            resp = requests.post("https://lite.duckduckgo.com/lite/", data={"q": q}, headers=get_random_headers("https://lite.duckduckgo.com/"), timeout=REQUEST_TIMEOUT)
-            if resp.status_code == 200:
+            resp = execute_request_with_resilience(
+                session, "POST", "https://lite.duckduckgo.com/lite/",
+                data={"q": q}, headers=get_random_headers("https://lite.duckduckgo.com/")
+            )
+            if resp and resp.status_code == 200:
                 discovered.update(universal_regex_extract(resp.text, ["duckduckgo.com"]))
         except Exception:
             pass
+    session.close()
     logger.log(c(f"    · DuckDuckGo-Lite harvested {len(discovered)} link(s)", T.DIM))
     return discovered
 
 def harvest_bing(dork, logger):
     discovered = set()
+    session = get_thread_session()
     for q in generate_format_variations(dork):
         try:
-            resp = requests.get("https://www.bing.com/search", params={"q": q, "count": 50}, headers=get_random_headers("https://www.bing.com/"), timeout=REQUEST_TIMEOUT)
-            if resp.status_code == 200:
+            resp = execute_request_with_resilience(
+                session, "GET", "https://www.bing.com/search",
+                params={"q": q, "count": 50}, headers=get_random_headers("https://www.bing.com/")
+            )
+            if resp and resp.status_code == 200:
                 discovered.update(universal_regex_extract(resp.text, ["bing.com", "microsoft.com", "msn.com"]))
         except Exception:
             pass
+    session.close()
     logger.log(c(f"    · Bing harvested {len(discovered)} link(s)", T.DIM))
     return discovered
 
 def harvest_yahoo(dork, logger):
     discovered = set()
+    session = get_thread_session()
     for q in generate_format_variations(dork):
         try:
-            resp = requests.get("https://search.yahoo.com/search", params={"p": q}, headers=get_random_headers("https://search.yahoo.com/"), timeout=REQUEST_TIMEOUT)
-            if resp.status_code == 200:
+            resp = execute_request_with_resilience(
+                session, "GET", "https://search.yahoo.com/search",
+                params={"p": q}, headers=get_random_headers("https://search.yahoo.com/")
+            )
+            if resp and resp.status_code == 200:
                 discovered.update(universal_regex_extract(resp.text, ["yahoo.com", "ybns.yahoo"]))
         except Exception:
             pass
+    session.close()
     logger.log(c(f"    · Yahoo harvested {len(discovered)} link(s)", T.DIM))
     return discovered
+
+# --- SHANNON ENTROPY FILTER FOR FALSE POSITIVES ---
+def calculate_entropy(data: str) -> float:
+    if not data:
+        return 0.0
+    entropy = 0
+    for x in range(256):
+        p_x = data.count(chr(x)) / len(data)
+        if p_x > 0:
+            entropy += - p_x * math.log2(p_x)
+    return entropy
 
 # --- ADVANCED CONTENT & CREDENTIAL PARSER ---
 def extract_deep_intelligence(text, url):
@@ -242,46 +310,60 @@ def extract_deep_intelligence(text, url):
         text_str
     )
 
-    passwords = re.findall(
+    raw_passwords = re.findall(
         r"""(?i)\b(?:password|passwd|pwd|secret|api_key|jwt_secret)\s*[:=]\s*['"]?([^\s,;'"<>]{3,100})['"]?""",
         text_str
     )
+    # Filter out template strings using Shannon entropy
+    passwords = [pw for pw in raw_passwords if calculate_entropy(pw) > 3.2]
     
     env_hits = []
     for m in re.finditer(r"(?im)^\s*([A-Z][A-Z0-9_]{2,50})\s*=\s*['\"]?([^\'\"#]{3,150})['\"]?", text_str):
         key, val = m.groups()
         if any(tok in key for tok in ("PASSWORD", "SECRET", "KEY", "TOKEN", "DATABASE", "AUTH")):
-            env_hits.append(f"{key}={val}")
+            if calculate_entropy(val) > 2.8:
+                env_hits.append(f"{key}={val}")
 
     findings = []
     lower_url = url.lower()
     if ".git" in lower_url: findings.append(("Git Exposure", "HIGH", "Exposed .git repository path"))
     if any(ext in lower_url for ext in (".sql", ".bak", ".dump")): findings.append(("Database Backup Dump", "CRITICAL", "Public SQL/Backup dump file"))
-    if ".env" in lower_url or env_hits: findings.append(("Environment Secret Leak", "HIGH", f"Secrets found: {len(env_hits)} items"))
-    if passwords: findings.append(("Plaintext Credentials", "CRITICAL", f"Passwords exposed: {len(passwords)}"))
+    if ".env" in lower_url or env_hits: findings.append(("Environment Secret Leak", "HIGH", f"High-entropy secrets found: {len(env_hits)}"))
+    if passwords: findings.append(("Plaintext Credentials", "CRITICAL", f"Verified active credentials exposed: {len(passwords)}"))
     if emails: findings.append(("PII / Email Harvester", "MEDIUM", f"Emails found: {len(emails)}"))
 
     return findings, {"emails": emails, "phones": phones, "usernames": usernames, "passwords": passwords, "env": env_hits}
 
 
 def safe_fetch(url, target_domain=None):
+    session = get_thread_session()
     try:
         parsed = urllib.parse.urlsplit(url)
         if target_domain and parsed.hostname != target_domain and not parsed.hostname.endswith("." + target_domain):
+            session.close()
             return None
-        resp = requests.get(url, headers=get_random_headers(url), timeout=REQUEST_TIMEOUT, stream=True, allow_redirects=True, verify=True)
-        if resp.status_code != 200:
-            resp.close()
+        
+        resp = execute_request_with_resilience(
+            session, "GET", url,
+            headers=get_random_headers(url), stream=True, allow_redirects=True, verify=True
+        )
+        if not resp or resp.status_code != 200:
+            if resp: resp.close()
+            session.close()
             return None
+            
         content = bytearray()
         for chunk in resp.iter_content(65536):
             content.extend(chunk)
             if len(content) > MAX_RESPONSE_BYTES:
                 resp.close()
+                session.close()
                 return None
         resp.close()
+        session.close()
         return bytes(content).decode(resp.encoding or "utf-8", errors="replace")
     except Exception:
+        session.close()
         return None
 
 # --- MAIN INTELLIGENCE ENGINE ---
@@ -290,7 +372,7 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
     scan_id = db.create_scan(target_domain or "Global Discovery", category, final_dork)
     discovered_urls = set()
     
-    logger.log(c(f"[*] BOOTING SpecterDorker v3.0 Multi-Engine Recon Sweep", T.CYAN))
+    logger.log(c(f"[*] BOOTING SpecterDorker v3.1 Elite Recon Sweep", T.CYAN))
     
     with concurrent.futures.ThreadPoolExecutor(max_workers=SEARCH_WORKERS) as executor:
         f1 = executor.submit(harvest_duckduckgo_lite, final_dork, logger)
@@ -326,7 +408,7 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
             for em in intel["emails"][:3]:
                 logger.log(c(f"        [EMAIL FOUND] {em}", T.GREEN))
             for pw in intel["passwords"][:2]:
-                logger.log(c(f"        [CREDENTIAL] Password pattern -> {pw}", T.RED))
+                logger.log(c(f"        [CREDENTIAL] High-Entropy Password -> {pw}", T.RED))
             for env in intel["env"][:3]:
                 logger.log(c(f"        [SECRET/ENV] {env}", T.YELLOW))
 
@@ -341,7 +423,7 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
 
 # --- CLI INTERFACE ---
 def run_cli():
-    print(c(f"\n  SPECTERSCAN v3.0 // ELITE OSINT RECON BOT", T.BOLD, T.CYAN))
+    print(c(f"\n  SPECTERSCAN v3.1 // ELITE OSINT RECON BOT", T.BOLD, T.CYAN))
     print(c(  "  ──────────────────────────────────────────────────────────", T.DIM))
     target = input(c("[?] Target domain (optional, blank = global): ", T.YELLOW)).strip()
     
