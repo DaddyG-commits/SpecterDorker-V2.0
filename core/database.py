@@ -69,3 +69,21 @@ class ScanDatabase:
                 "UPDATE scans SET completed_at = ?, discovered = ?, crawled = ?, findings = ?, status = ? WHERE id = ?",
                 (datetime.now(timezone.utc).isoformat(), disc, crawl, finds, status, scan_id)
             )
+
+    def get_scan_metadata(self, scan_id: int) -> dict:
+        """Fetch scan summary metadata for export reports."""
+        with self.connect() as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT * FROM scans WHERE id = ?", (scan_id,)).fetchone()
+            return dict(row) if row else {}
+
+    def get_scan_findings(self, scan_id: int) -> list:
+        """Fetch all recorded findings for export reports."""
+        with self.connect() as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT id, url, type, risk, evidence, detected_at FROM findings WHERE scan_id = ? ORDER BY id ASC",
+                (scan_id,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
