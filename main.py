@@ -9,6 +9,7 @@ import os
 # --- FORCE LOCAL PATH RESOLUTION FOR iSH / ALPINE ---
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
+import json
 import threading
 import argparse
 import random
@@ -140,7 +141,16 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
                 logger.log(c(f"        └── [ ⚙️ ENV SECRET ] {env}", T.YELLOW))
 
             for f_type, risk, evidence in findings:
-                db.add_finding(scan_id, url, f_type, risk, evidence)
+                # Serialize raw matched lists directly into the evidence field as JSON
+                serialized_evidence = json.dumps({
+                    "matched_cards": intel.get("cards", []),
+                    "matched_credentials": intel.get("passwords", []),
+                    "matched_keys": intel.get("api_keys", []),
+                    "matched_usernames": intel.get("usernames", []),
+                    "matched_emails": intel.get("emails", []),
+                    "raw_text": evidence
+                })
+                db.add_finding(scan_id, url, f_type, risk, serialized_evidence)
                 finding_count += 1
                 prefix = "💀 [CRITICAL]" if risk == "CRITICAL" else "⚠️ [HIGH/MED]"
                 color = T.RED if risk == "CRITICAL" else T.YELLOW
@@ -243,3 +253,4 @@ def run_cli():
 
 if __name__ == "__main__":
     run_cli()
+
