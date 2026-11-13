@@ -199,18 +199,31 @@ class ProductionIntelligenceParser:
         )
         passwords = [pw for pw in raw_passwords if cls.calculate_entropy(pw) > 3.1]
 
-        env_hits = []
-        for m in re.finditer(r"(?im)^\s*([A-Z][A-Z0-9_]{2,50})\s*=\s*['\"]?([^\'\"#]{3,150})['\"]?", text_str):
-            key, val = m.groups()
-            if any(tok in key for tok in ("PASSWORD", "SECRET", "KEY", "TOKEN", "DATABASE", "AUTH")):
-                if cls.calculate_entropy(val) > 2.8:
-                    env_hits.append(f"{key}={val}")
+        # 4. Cryptographic Private Keys
+        private_keys = re.findall(
+            r"(-----BEGIN (?:RSA|DSA|EC|OPENSSH|PGP) PRIVATE KEY-----[^-]+-----END (?:RSA|DSA|EC|OPENSSH|PGP) PRIVATE KEY-----)",
+            text_str,
+            re.DOTALL
+        )
 
-        # 4. Financial / Card Data (from your parser)
+        # 5. Financial PANs / Credit Cards & CVVs
         cards = re.findall(
             r'\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\b',
             text_str
         )
+        cvvs = re.findall(r'\b(?:cvv|cvc|security\s*code)?\s*[:=]?\s*(\d{3,4})\b', text_str, re.IGNORECASE)
+
+        # 6. Sensitive PII Patterns (SSNs, DOBs)
+        ssns = re.findall(r'\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b', text_str)
+        dobs = re.findall(r'\b(?:dob|birth(?:day)?)\s*[:=]?\s*(\d{2}[\/\-]\d{2}[\/\-]\d{4})\b', text_str, re.IGNORECASE)
+
+        # 7. Environment & Config Variables
+        env_hits = []
+        for m in re.finditer(r"(?im)^\s*([A-Z][A-Z0-9_]{2,50})\s*=\s*['\"]?([^\'\"#]{3,150})['\"]?", text_str):
+            key, val = m.groups()
+            if any(tok in key for tok in ("PASSWORD", "SECRET", "KEY", "TOKEN", "DATABASE", "AUTH", "CREDENTIAL")):
+                if cls.calculate_entropy(val) > 2.8:
+                    env_hits.append(f"{key}={val}")
 
         findings = []
         lower_url = url.lower()
@@ -218,12 +231,14 @@ class ProductionIntelligenceParser:
             findings.append(("Git Exposure", "HIGH", "Exposed .git repository path"))
         if any(ext in lower_url for ext in (".sql", ".bak", ".dump", ".sql.gz")):
             findings.append(("Database Backup Dump", "CRITICAL", "Public SQL/Backup dump file"))
-        if ".env" in lower_url or env_hits:
-            findings.append(("Environment Secret Leak", "HIGH", f"High-entropy secrets found: {len(env_hits)}"))
-        if passwords:
-            findings.append(("Plaintext Credentials", "CRITICAL", f"Verified active credentials exposed: {len(passwords)}"))
+        if private_keys:
+            findings.append(("Exposed Private Key", "CRITICAL", f"Found private cryptographic keys: {len(private_keys)}"))
+        if passwords or env_hits:
+            findings.append(("Plaintext Credentials / Secrets", "CRITICAL", f"Verified active credentials/secrets exposed"))
         if cards:
             findings.append(("Financial / Card Exposure", "CRITICAL", f"Potential card numbers detected: {len(cards)}"))
+        if ssns:
+            findings.append(("PII Exposure (SSN)", "CRITICAL", f"Potential Social Security Numbers detected: {len(ssns)}"))
         if emails:
             findings.append(("PII / Email Harvester", "MEDIUM", f"Emails found: {len(emails)}"))
 
@@ -232,8 +247,12 @@ class ProductionIntelligenceParser:
             "phones": phones,
             "usernames": usernames,
             "passwords": passwords,
-            "env": env_hits,
+            "private_keys": private_keys,
             "cards": cards,
+            "cvvs": cvvs,
+            "ssns": ssns,
+            "dobs": dobs,
+            "env": env_hits,
         }
 
     @staticmethod
