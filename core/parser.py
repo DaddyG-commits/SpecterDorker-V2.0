@@ -1,171 +1,107 @@
 """
-SPECTERSCAN — Multi-Engine Harvester & Path-Preserving Transport Layer (`core/harvester.py`)
+SPECTERSCAN — Deep Intelligence & Payload Verification Parser (`core/parser.py`)
 """
 import re
-import time
-import random
+import math
 import urllib.parse
-import requests
-from requests.adapters import HTTPAdapter
-from core.parser import ProductionIntelligenceParser
 
-REQUEST_TIMEOUT = 12
-PROXY_POOL = []  # Populate with ["socks5://127.0.0.1:9050", ...] if proxy routing is desired
-
-USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_2) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) Gecko/20100101 Firefox/135.0",
-    "SPECTERSCAN-Elite-Recon/3.1 (Security Auditing Framework)"
-]
-
-def get_random_headers(referer="https://www.google.com/"):
-    return {
-        "User-Agent": random.choice(USER_AGENTS),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Connection": "keep-alive",
-        "Referer": referer,
-        "DNT": "1"
-    }
-
-def get_thread_session():
-    session = requests.Session()
-    adapter = HTTPAdapter(pool_connections=20, pool_maxsize=50)
-    session.mount("https://", adapter)
-    session.mount("http://", adapter)
-    return session
-
-def execute_request_with_resilience(session, method, url, **kwargs):
-    proxy = random.choice(PROXY_POOL) if PROXY_POOL else None
-    proxy_dict = {"http": proxy, "https": proxy} if proxy else None
-    
-    for attempt in range(3):
+class ProductionIntelligenceParser:
+    @staticmethod
+    def unwrap_and_normalize_url(url: str, target_domain: str = None) -> str:
+        """
+        Unwraps SERP redirect wrappers (DuckDuckGo uddg, Bing ru, Yahoo u) 
+        and preserves deep file paths and extensions (.txt, /text, .xls, .env, etc.).
+        """
         try:
-            if method.upper() == "POST":
-                resp = session.post(url, proxies=proxy_dict, timeout=REQUEST_TIMEOUT, **kwargs)
-            else:
-                resp = session.get(url, proxies=proxy_dict, timeout=REQUEST_TIMEOUT, **kwargs)
+            url = url.rstrip(".,;:!?'\")>")
+            parsed = urllib.parse.urlsplit(url)
+            query_params = urllib.parse.parse_qs(parsed.query)
+
+            # Unwrap DuckDuckGo redirect
+            if "lite.duckduckgo.com" in parsed.netloc or "duckduckgo.com" in parsed.netloc:
+                if "uddg" in query_params:
+                    url = urllib.parse.unquote(query_params["uddg"][0])
             
-            if resp.status_code == 200:
-                return resp
-            elif resp.status_code in (429, 403, 503):
-                sleep_time = (2 ** attempt) + random.uniform(0.5, 2.0)
-                time.sleep(sleep_time)
-                if PROXY_POOL:
-                    proxy = random.choice(PROXY_POOL)
-                    proxy_dict = {"http": proxy, "https": proxy}
-                continue
-            else:
-                return resp
+            # Unwrap Bing redirect
+            elif "bing.com" in parsed.netloc:
+                if "u" in query_params:
+                    url = urllib.parse.unquote(query_params["u"][0])
+
+            # Re-parse the cleaned/unwrapped URL
+            parsed = urllib.parse.urlsplit(url)
+            scheme = parsed.scheme.lower()
+            if scheme not in ("http", "https"):
+                return None
+            
+            host = parsed.hostname
+            if not host:
+                return None
+            
+            host = host.rstrip(".").encode("idna").decode("ascii").lower()
+            
+            # Enforce target scope if specified
+            if target_domain and host != target_domain and not host.endswith("." + target_domain):
+                return None
+
+            # Rebuild clean URL keeping full path and query intact without truncation
+            return urllib.parse.urlunsplit((scheme, parsed.netloc, parsed.path or "/", parsed.query, ""))
         except Exception:
-            sleep_time = (2 ** attempt) + random.uniform(0.5, 1.5)
-            time.sleep(sleep_time)
-    return None
+            return None
 
-def extract_and_normalize_links(html_text, exclude_domains, target_domain=None):
-    """
-    Extracts raw URLs via regex and passes them through ProductionIntelligenceParser 
-    to unwrap SERP redirects and preserve full paths/extensions (.txt, /text, .xls, etc.).
-    """
-    found = set()
-    raw_urls = re.findall(r'https?://[^\s<>"\']+', html_text)
-    for raw in raw_urls:
-        normalized = ProductionIntelligenceParser.unwrap_and_normalize_url(raw, target_domain)
-        if normalized:
-            parsed = urllib.parse.urlsplit(normalized)
-            host = parsed.hostname.lower() if parsed.hostname else ""
-            if not any(ex in host for ex in exclude_domains):
-                found.add(normalized)
-    return found
+    @staticmethod
+    def calculate_entropy(data: str) -> float:
+        if not data:
+            return 0.0
+        entropy = 0
+        for x in range(256):
+            p_x = data.count(chr(x)) / len(data)
+            if p_x > 0:
+                entropy += - p_x * math.log2(p_x)
+        return entropy
 
-def generate_format_variations(dork):
-    variations = [dork]
-    if "filetype:" not in dork.lower() and "ext:" not in dork.lower():
-        for ext in ["filetype:env", "filetype:sql", "filetype:txt", "filetype:xls", "filetype:log"]:
-            variations.append(f"{dork} {ext}")
-    return variations[:4]
+    @staticmethod
+    def extract_deep_intelligence(text, url):
+        text_str = str(text or "")
+        emails = []
+        for e in re.findall(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', text_str):
+            if not e.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.css', '.js', '.svg', '.webp')):
+                if e not in emails: emails.append(e)
 
-def harvest_duckduckgo_lite(dork, target_domain, logger):
-    discovered = set()
-    session = get_thread_session()
-    for q in generate_format_variations(dork):
-        try:
-            resp = execute_request_with_resilience(
-                session, "POST", "https://lite.duckduckgo.com/lite/",
-                data={"q": q}, headers=get_random_headers("https://lite.duckduckgo.com/")
-            )
-            if resp and resp.status_code == 200:
-                discovered.update(extract_and_normalize_links(resp.text, ["duckduckgo.com"], target_domain))
-        except Exception:
-            pass
-    session.close()
-    logger.log(f"    · DuckDuckGo-Lite harvested {len(discovered)} link(s)")
-    return discovered
-
-def harvest_bing(dork, target_domain, logger):
-    discovered = set()
-    session = get_thread_session()
-    for q in generate_format_variations(dork):
-        try:
-            resp = execute_request_with_resilience(
-                session, "GET", "https://www.bing.com/search",
-                params={"q": q, "count": 50}, headers=get_random_headers("https://www.bing.com/")
-            )
-            if resp and resp.status_code == 200:
-                discovered.update(extract_and_normalize_links(resp.text, ["bing.com", "microsoft.com", "msn.com"], target_domain))
-        except Exception:
-            pass
-    session.close()
-    logger.log(f"    · Bing harvested {len(discovered)} link(s)")
-    return discovered
-
-def harvest_yahoo(dork, target_domain, logger):
-    discovered = set()
-    session = get_thread_session()
-    for q in generate_format_variations(dork):
-        try:
-            resp = execute_request_with_resilience(
-                session, "GET", "https://search.yahoo.com/search",
-                params={"p": q}, headers=get_random_headers("https://search.yahoo.com/")
-            )
-            if resp and resp.status_code == 200:
-                discovered.update(extract_and_normalize_links(resp.text, ["yahoo.com", "ybns.yahoo"], target_domain))
-        except Exception:
-            pass
-    session.close()
-    logger.log(f"    · Yahoo harvested {len(discovered)} link(s)")
-    return discovered
-
-def safe_fetch(url, target_domain=None):
-    session = get_thread_session()
-    try:
-        parsed = urllib.parse.urlsplit(url)
-        if target_domain and parsed.hostname != target_domain and not parsed.hostname.endswith("." + target_domain):
-            session.close()
-            return None, None, None
+        phones = [m for m in re.findall(r'\b\+?\d{10,15}\b', text_str) if len(m) >= 10]
         
-        resp = execute_request_with_resilience(
-            session, "GET", url,
-            headers=get_random_headers(url), stream=True, allow_redirects=True, verify=True
+        usernames = re.findall(
+            r"""(?i)\b(?:username|login|uid)\s*[:=]\s*['"]?([^\s,;'"<>]{2,50})['"]?""",
+            text_str
         )
-        if not resp or resp.status_code != 200:
-            if resp: resp.close()
-            session.close()
-            return None, None, None
-            
-        content = bytearray()
-        for chunk in resp.iter_content(65536):
-            content.extend(chunk)
-            if len(content) > (6 * 1024 * 1024):
-                break
+
+        raw_passwords = re.findall(
+            r"""(?i)\b(?:password|passwd|pwd|secret|api_key|jwt_secret)\s*[:=]\s*['"]?([^\s,;'"<>]{3,100})['"]?""",
+            text_str
+        )
+        passwords = [pw for pw in raw_passwords if ProductionIntelligenceParser.calculate_entropy(pw) > 3.2]
         
-        headers = dict(resp.headers)
-        status = resp.status_code
-        resp.close()
-        session.close()
-        return bytes(content), headers, status
-    except Exception:
-        session.close()
-        return None, None, None
+        env_hits = []
+        for m in re.finditer(r"(?im)^\s*([A-Z][A-Z0-9_]{2,50})\s*=\s*['\"]?([^\'\"#]{3,150})['\"]?", text_str):
+            key, val = m.groups()
+            if any(tok in key for tok in ("PASSWORD", "SECRET", "KEY", "TOKEN", "DATABASE", "AUTH")):
+                if ProductionIntelligenceParser.calculate_entropy(val) > 2.8:
+                    env_hits.append(f"{key}={val}")
+
+        findings = []
+        lower_url = url.lower()
+        if ".git" in lower_url: findings.append(("Git Exposure", "HIGH", "Exposed .git repository path"))
+        if any(ext in lower_url for ext in (".sql", ".bak", ".dump", ".sql.gz")): findings.append(("Database Backup Dump", "CRITICAL", "Public SQL/Backup dump file"))
+        if ".env" in lower_url or env_hits: findings.append(("Environment Secret Leak", "HIGH", f"High-entropy secrets found: {len(env_hits)}"))
+        if passwords: findings.append(("Plaintext Credentials", "CRITICAL", f"Verified active credentials exposed: {len(passwords)}"))
+        if emails: findings.append(("PII / Email Harvester", "MEDIUM", f"Emails found: {len(emails)}"))
+
+        return findings, {"emails": emails, "phones": phones, "usernames": usernames, "passwords": passwords, "env": env_hits}
+
+    @staticmethod
+    def verify_sensitive_payload(headers, content_bytes):
+        content_type = headers.get("Content-Type", "").lower()
+        if b"BEGIN RSA PRIVATE KEY" in content_bytes or b"BEGIN OPENSSH PRIVATE KEY" in content_bytes:
+            return "CRITICAL", "Exposed Private SSH/Auth Key Material"
+        if b"root:x0:0:" in content_bytes or b"[boot loader]" in content_bytes:
+            return "CRITICAL", "Exposed System Configuration / passwd file"
+        return "INFO", "Standard Payload Inspection Passed"
