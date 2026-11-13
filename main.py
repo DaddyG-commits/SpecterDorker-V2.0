@@ -98,8 +98,8 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
         content, headers, status = safe_fetch(url, target_domain)
         if not content: return
         
-        # Extract intelligence using ProductionIntelligenceParser
-        findings, intel = ProductionIntelligenceParser.extract_deep_intelligence(content, url)
+        # --- WEAPONIZED FIX: PASS HEADERS & URL FOR FORMAT DETECTION ---
+        findings, intel = ProductionIntelligenceParser.extract_deep_intelligence(content, url, headers)
         
         # Verify physical payload magic bytes if headers/content present
         if headers:
@@ -118,12 +118,15 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
             url, findings, intel = res
             logger.log(c(f"  ⚡ [INSPECTED] {url}", T.MAGENTA))
             
-            for em in intel["emails"][:3]:
+            # --- REAL-TIME RED TEAM TELEMETRY LOGGING ---
+            for em in intel.get("emails", [])[:3]:
                 logger.log(c(f"        [EMAIL FOUND] {em}", T.GREEN))
-            for pw in intel["passwords"][:2]:
+            for pw in intel.get("passwords", [])[:2]:
                 logger.log(c(f"        [CREDENTIAL] High-Entropy Password -> {pw}", T.RED))
-            for env in intel["env"][:3]:
+            for env in intel.get("env", [])[:3]:
                 logger.log(c(f"        [SECRET/ENV] {env}", T.YELLOW))
+            for card in intel.get("cards", [])[:2]:
+                logger.log(c(f"        [FINANCIAL CARD] Exposed PAN -> {card}", T.RED))
 
             for f_type, risk, evidence in findings:
                 db.add_finding(scan_id, url, f_type, risk, evidence)
@@ -175,3 +178,4 @@ def run_cli():
 
 if __name__ == "__main__":
     run_cli()
+
