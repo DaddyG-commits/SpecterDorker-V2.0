@@ -135,15 +135,19 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
 
     db.finish_scan(scan_id, len(discovered_urls), crawled_count, finding_count)
     
-    # --- AUTOMATED SIEM & AUDIT REPORT EXPORT ---
+    # --- AUTOMATED LOOT CARVING & AUDIT REPORT EXPORT ---
     try:
         exporter = ReportExporter(db)
         json_path = exporter.export_json(scan_id)
         md_path = exporter.export_markdown(scan_id)
         csv_path = exporter.export_csv(scan_id)
-        logger.log(c(f"[+] Campaign Reports Exported -> JSON: {json_path} | MD: {md_path} | CSV: {csv_path}", T.CYAN))
+        logger.log(c(f"[+] Adversarial Loot Carved & Reports Exported:", T.CYAN))
+        logger.log(c(f"     · JSON Report: {json_path}", T.GREEN))
+        logger.log(c(f"     · Markdown Loot: {md_path}", T.GREEN))
+        logger.log(c(f"     · CSV Dataset: {csv_path}", T.GREEN))
+        logger.log(c(f"     · Standalone Loot files saved to local 'loot/' directory.", T.YELLOW))
     except Exception as e:
-        logger.log(c(f"[-] Report export failed: {e}", T.RED))
+        logger.log(c(f"[-] Loot export failed: {e}", T.RED))
 
     logger.log(c(f"[+] Sweep Complete. Scan ID: {scan_id} | Findings Recorded: {finding_count}", T.BOLD, T.GREEN))
     return scan_id
@@ -178,4 +182,5 @@ def run_cli():
 
 if __name__ == "__main__":
     run_cli()
+
 
