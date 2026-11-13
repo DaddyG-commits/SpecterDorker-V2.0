@@ -217,11 +217,10 @@ class ProductionIntelligenceParser:
         ssns = re.findall(r'\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b', text_str)
         dobs = re.findall(r'\b(?:dob|birth(?:day)?)\s*[:=]?\s*(\d{2}[\/\-]\d{2}[\/\-]\d{4})\b', text_str, re.IGNORECASE)
 
-        # 7. Environment & Config Variables
         env_hits = []
         for m in re.finditer(r"(?im)^\s*([A-Z][A-Z0-9_]{2,50})\s*=\s*['\"]?([^\'\"#]{3,150})['\"]?", text_str):
             key, val = m.groups()
-            if any(tok in key for tok in ("PASSWORD", "SECRET", "KEY", "TOKEN", "DATABASE", "AUTH", "CREDENTIAL")):
+            if any(tok in key for tok in ("PASSWORD", "SECRET", "KEY", "TOKEN", "DATABASE", "AUTH")):
                 if cls.calculate_entropy(val) > 2.8:
                     env_hits.append(f"{key}={val}")
 
@@ -233,8 +232,10 @@ class ProductionIntelligenceParser:
             findings.append(("Database Backup Dump", "CRITICAL", "Public SQL/Backup dump file"))
         if private_keys:
             findings.append(("Exposed Private Key", "CRITICAL", f"Found private cryptographic keys: {len(private_keys)}"))
-        if passwords or env_hits:
-            findings.append(("Plaintext Credentials / Secrets", "CRITICAL", f"Verified active credentials/secrets exposed"))
+        if ".env" in lower_url or env_hits:
+            findings.append(("Environment Secret Leak", "HIGH", f"High-entropy secrets found: {len(env_hits)}"))
+        if passwords:
+            findings.append(("Plaintext Credentials", "CRITICAL", f"Verified active credentials exposed: {len(passwords)}"))
         if cards:
             findings.append(("Financial / Card Exposure", "CRITICAL", f"Potential card numbers detected: {len(cards)}"))
         if ssns:
