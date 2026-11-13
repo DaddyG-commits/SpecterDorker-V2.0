@@ -31,8 +31,8 @@ class ReportExporter:
         for f in findings:
             evidence = str(f.get("evidence", ""))
             
-            # Extract high-entropy passwords / secrets from evidence
-            pw_matches = re.findall(r'(?:password|passwd|secret|pwd)\s*[:=]\s*([^\s,;'"<>]{4,100})', evidence, re.IGNORECASE)
+            # Extract high-entropy passwords / secrets from evidence (Fixed quote escaping)
+            pw_matches = re.findall(r"(?:password|passwd|secret|pwd)\s*[:=]\s*([^\s,;\'\"<>]{4,100})", evidence, re.IGNORECASE)
             for pw in pw_matches:
                 credentials.add(pw)
 
@@ -180,5 +180,3 @@ class ReportExporter:
         with open(filepath, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
         return filepath
-
-        
