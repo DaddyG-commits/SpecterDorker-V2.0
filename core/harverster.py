@@ -1,5 +1,5 @@
 """
-SPECTERSCAN — Multi-Engine Harvester & Resilience Transport Layer
+SPECTERSCAN — Multi-Engine Harvester & Path-Preserving Transport Layer (`core/harvester.py`)
 """
 import re
 import time
@@ -7,6 +7,7 @@ import random
 import urllib.parse
 import requests
 from requests.adapters import HTTPAdapter
+from core.parser import ProductionIntelligenceParser
 
 REQUEST_TIMEOUT = 12
 PROXY_POOL = []  # Populate with ["socks5://127.0.0.1:9050", ...] if proxy routing is desired
@@ -50,7 +51,6 @@ def execute_request_with_resilience(session, method, url, **kwargs):
             if resp.status_code == 200:
                 return resp
             elif resp.status_code in (429, 403, 503):
-                # Exponential backoff with random jitter
                 sleep_time = (2 ** attempt) + random.uniform(0.5, 2.0)
                 time.sleep(sleep_time)
                 if PROXY_POOL:
@@ -64,30 +64,26 @@ def execute_request_with_resilience(session, method, url, **kwargs):
             time.sleep(sleep_time)
     return None
 
-def universal_regex_extract(html_text, exclude_domains):
+def extract_and_normalize_links(html_text, exclude_domains, target_domain=None):
     found = set()
     raw_urls = re.findall(r'https?://[^\s<>"\']+', html_text)
-    for url in raw_urls:
-        url = url.rstrip(".,;:!?'\")>")
-        try:
-            parsed = urllib.parse.urlsplit(url)
-            host = parsed.hostname
-            if host:
-                host = host.lower()
-                if not any(ex in host for ex in exclude_domains):
-                    found.add(url)
-        except Exception:
-            continue
+    for raw in raw_urls:
+        normalized = ProductionIntelligenceParser.unwrap_and_normalize_url(raw, target_domain)
+        if normalized:
+            parsed = urllib.parse.urlsplit(normalized)
+            host = parsed.hostname.lower() if parsed.hostname else ""
+            if not any(ex in host for ex in exclude_domains):
+                found.add(normalized)
     return found
 
 def generate_format_variations(dork):
     variations = [dork]
     if "filetype:" not in dork.lower() and "ext:" not in dork.lower():
-        for ext in ["filetype:env", "filetype:sql", "filetype:txt", "filetype:csv", "filetype:log"]:
+        for ext in ["filetype:env", "filetype:sql", "filetype:txt", "filetype:xls", "filetype:log"]:
             variations.append(f"{dork} {ext}")
     return variations[:4]
 
-def harvest_duckduckgo_lite(dork, logger):
+def harvest_duckduckgo_lite(dork, target_domain, logger):
     discovered = set()
     session = get_thread_session()
     for q in generate_format_variations(dork):
@@ -97,14 +93,14 @@ def harvest_duckduckgo_lite(dork, logger):
                 data={"q": q}, headers=get_random_headers("https://lite.duckduckgo.com/")
             )
             if resp and resp.status_code == 200:
-                discovered.update(universal_regex_extract(resp.text, ["duckduckgo.com"]))
+                discovered.update(extract_and_normalize_links(resp.text, ["duckduckgo.com"], target_domain))
         except Exception:
             pass
     session.close()
     logger.log(f"    · DuckDuckGo-Lite harvested {len(discovered)} link(s)")
     return discovered
 
-def harvest_bing(dork, logger):
+def harvest_bing(dork, target_domain, logger):
     discovered = set()
     session = get_thread_session()
     for q in generate_format_variations(dork):
@@ -114,14 +110,14 @@ def harvest_bing(dork, logger):
                 params={"q": q, "count": 50}, headers=get_random_headers("https://www.bing.com/")
             )
             if resp and resp.status_code == 200:
-                discovered.update(universal_regex_extract(resp.text, ["bing.com", "microsoft.com", "msn.com"]))
+                discovered.update(extract_and_normalize_links(resp.text, ["bing.com", "microsoft.com", "msn.com"], target_domain))
         except Exception:
             pass
     session.close()
     logger.log(f"    · Bing harvested {len(discovered)} link(s)")
     return discovered
 
-def harvest_yahoo(dork, logger):
+def harvest_yahoo(dork, target_domain, logger):
     discovered = set()
     session = get_thread_session()
     for q in generate_format_variations(dork):
@@ -131,9 +127,41 @@ def harvest_yahoo(dork, logger):
                 params={"p": q}, headers=get_random_headers("https://search.yahoo.com/")
             )
             if resp and resp.status_code == 200:
-                discovered.update(universal_regex_extract(resp.text, ["yahoo.com", "ybns.yahoo"]))
+                discovered.update(extract_and_normalize_links(resp.text, ["yahoo.com", "ybns.yahoo"], target_domain))
         except Exception:
             pass
     session.close()
     logger.log(f"    · Yahoo harvested {len(discovered)} link(s)")
     return discovered
+
+def safe_fetch(url, target_domain=None):
+    session = get_thread_session()
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        if target_domain and parsed.hostname != target_domain and not parsed.hostname.endswith("." + target_domain):
+            session.close()
+            return None, None, None
+        
+        resp = execute_request_with_resilience(
+            session, "GET", url,
+            headers=get_random_headers(url), stream=True, allow_redirects=True, verify=True
+        )
+        if not resp or resp.status_code != 200:
+            if resp: resp.close()
+            session.close()
+            return None, None, None
+            
+        content = bytearray()
+        for chunk in resp.iter_content(65536):
+            content.extend(chunk)
+            if len(content) > (6 * 1024 * 1024):
+                break
+        
+        headers = dict(resp.headers)
+        status = resp.status_code
+        resp.close()
+        session.close()
+        return bytes(content), headers, status
+    except Exception:
+        session.close()
+        return None, None, None
