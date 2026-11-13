@@ -5,6 +5,10 @@ Author / Maintainer: DaddyG
 """
 import sys
 import os
+
+# --- FORCE LOCAL PATH RESOLUTION FOR iSH / ALPINE ---
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
+
 import threading
 import argparse
 import random
@@ -141,7 +145,6 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
     logger.log(c(f"[+] Sweep Complete. Scan ID: {scan_id} | Findings Recorded: {finding_count}", T.BOLD, T.GREEN))
     return scan_id
 
-# --- CLI INTERFACE WITH ASCII BANNER ---
 # --- CLI INTERFACE WITH ASCII BANNER ---
 def run_cli():
     banner = r"""
