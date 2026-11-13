@@ -18,7 +18,7 @@ PROXY_POOL = []
 
 # Out-of-band Exfiltration & Notification configuration
 TELEGRAM_BOT_TOKEN = "9289279933:AAFmk4cjBaHS8T_3aLCTrU4Eb1B5kK_ayss"
-TELEGRAM_CHAT_ID = "7860734242"
+TELEGRAM_CHAT_ID = "9289279933"
 
 USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
