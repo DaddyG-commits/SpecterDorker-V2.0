@@ -162,7 +162,21 @@
         let evidenceVault = JSON.parse(localStorage.getItem("specter_vault") || "[]");
         let lastCapturedImage = null;
 
-        document.addEventListener("DOMContentLoaded", () => {
+        document.addEventListener("DOMContentLoaded", async () => {
+            try {
+                const res = await fetch('/api/config');
+                const data = await res.json();
+                if (data.token && !localStorage.getItem("specter_tg_token")) {
+                    document.getElementById("tgToken").value = data.token;
+                    localStorage.setItem("specter_tg_token", data.token);
+                }
+                if (data.chat_id && !localStorage.getItem("specter_tg_chat")) {
+                    document.getElementById("tgChatId").value = data.chat_id;
+                    localStorage.setItem("specter_tg_chat", data.chat_id);
+                }
+            } catch (e) {
+                console.log("Using local storage fallback config.");
+            }
             loadConfigToUI();
             renderVaultTable();
             document.getElementById("timestampBadge").innerText = "TIMESTAMP: " + new Date().toISOString();
@@ -340,3 +354,4 @@
     </script>
 </body>
 </html>
+
