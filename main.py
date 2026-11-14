@@ -236,7 +236,7 @@ def execute_intelligence_engine(final_dork, category, target_domain, logger):
     logger.log(c(f"\n[ ✔ ] CAMPAIGN SWEEP COMPLETE. Scan ID: {scan_id} | Total Findings Recorded: {finding_count}", T.BOLD, T.MATRIX))
     return scan_id
 
-# --- CLI INTERFACE WITH CYBERPUNK ASCII BANNER ---
+# --- CLI INTERFACE WITH CYBERPUNK ASCII BANNER & WEB C2 SERVER ---
 def run_cli():
     banner = r"""
         ____     ___    ____   _  __ _____   ____  
@@ -249,6 +249,22 @@ def run_cli():
     print(c(f"  SPECTERDORKER v3.1 // ELITE OSINT RECON & RED TEAM EXFIL ENGINE", T.BOLD, T.GREEN))
     print(c(  "  ──────────────────────────────────────────────────────────────", T.DIM))
     
+    print(c("  [01] Run CLI Adversarial Recon Sweep", T.NEON_BLUE))
+    print(c("  [02] Launch SpecterVision C2 Web Server (Port 8080)", T.NEON_BLUE))
+    
+    mode = input(c("[?] Select operation mode [1-2]: ", T.YELLOW)).strip()
+    
+    if mode == "2":
+        try:
+            from core.server import app
+            print(c("[ + ] Launching SpecterVision C2 Web Interface on http://0.0.0.0:8080 ...", T.MATRIX))
+            app.run(host="0.0.0.0", port=8080, debug=False)
+        except ImportError:
+            print(c("[-] Flask dependency missing: pip install flask", T.RED))
+        except Exception as e:
+            print(c(f"[-] Server startup error: {e}", T.RED))
+        return
+
     target = input(c("[?] Target domain (optional, blank = global): ", T.YELLOW)).strip()
     
     keys = list(DORK_MATRIX.keys())
